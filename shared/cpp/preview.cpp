@@ -174,6 +174,116 @@ static void DrawSnapGuides(SkCanvas* canvas, const SkISize& size, const std::vec
     }
 }
 
+static bool ProjectPoint3D(const SkM44& eye, const SkM44& lens, const SkMatrix& toTarget, SkV3 p, SkPoint* out) {
+    const SkV4 c = eye.map(p.x, p.y, p.z, 1);
+    if (c.z < 1.0f) return false;
+    const SkV4 q = lens.map(c.x, c.y, c.z, 1);
+    if (!(q.w > 0)) return false;
+    const SkPoint mapped = toTarget.mapPoint({q.x / q.w, q.y / q.w});
+    if (!mapped.isFinite()) return false;
+    *out = mapped;
+    return true;
+}
+
+static void DrawLine3D(SkCanvas* canvas, const SkM44& eye, const SkM44& lens, const SkMatrix& toTarget, SkV3 a, SkV3 b, const SkPaint& paint) {
+    constexpr float kNear = 1.0f;
+    SkV4 ca = eye.map(a.x, a.y, a.z, 1);
+    SkV4 cb = eye.map(b.x, b.y, b.z, 1);
+    if (ca.z < kNear && cb.z < kNear) return;
+    if (ca.z < kNear) {
+        const float t = (kNear - ca.z) / (cb.z - ca.z);
+        ca = ca + (cb - ca) * t;
+    } else if (cb.z < kNear) {
+        const float t = (kNear - cb.z) / (ca.z - cb.z);
+        cb = cb + (ca - cb) * t;
+    }
+    const SkV4 pa = lens.map(ca.x, ca.y, ca.z, 1);
+    const SkV4 pb = lens.map(cb.x, cb.y, cb.z, 1);
+    if (!(pa.w > 0) || !(pb.w > 0)) return;
+    const SkPoint sa = toTarget.mapPoint({pa.x / pa.w, pa.y / pa.w});
+    const SkPoint sb = toTarget.mapPoint({pb.x / pb.w, pb.y / pb.w});
+    if (sa.isFinite() && sb.isFinite()) canvas->drawLine(sa, sb, paint);
+}
+
+static void Draw3DSpaceGrid(SkCanvas* canvas, const Scene& scene, const SkM44& eye, const SkM44& lens, const SkMatrix& toTarget, float px) {
+    const float w = (float)scene.width, h = (float)scene.height;
+    const float cx = w * 0.5f, floorY = h;
+    const float step = std::max(w, h) / 8.0f;
+    constexpr int kHalf = 16;
+    const float span = step * kHalf;
+    SkPaint paint;
+    paint.setAntiAlias(true);
+    paint.setStyle(SkPaint::kStroke_Style);
+    const SkColor gridColor = SkColorSetARGB(0x38, 0xff, 0xff, 0xff);
+    const SkColor axisX = SkColorSetARGB(0x99, 0xff, 0x5a, 0x5f);
+    const SkColor axisZ = SkColorSetARGB(0x99, 0x4d, 0x96, 0xff);
+    const float thin = std::max(1.0f, 1.0f * px);
+    const float axisW = std::max(1.5f, 1.6f * px);
+    for (int i = -kHalf; i <= kHalf; i++) {
+        const float d = i * step;
+        paint.setColor(i == 0 ? axisX : gridColor);
+        paint.setStrokeWidth(i == 0 ? axisW : thin);
+        DrawLine3D(canvas, eye, lens, toTarget, {cx - span, floorY, d}, {cx + span, floorY, d}, paint);
+        paint.setColor(i == 0 ? axisZ : gridColor);
+        paint.setStrokeWidth(i == 0 ? axisW : thin);
+        DrawLine3D(canvas, eye, lens, toTarget, {cx + d, floorY, -span}, {cx + d, floorY, span}, paint);
+    }
+    paint.setColor(SkColorSetARGB(0x70, 0xff, 0xff, 0xff));
+    paint.setStrokeWidth(std::max(1.3f, 1.4f * px));
+    const SkV3 frame[4] = {{0, 0, 0}, {w, 0, 0}, {w, h, 0}, {0, h, 0}};
+    for (int i = 0; i < 4; i++) DrawLine3D(canvas, eye, lens, toTarget, frame[i], frame[(i + 1) % 4], paint);
+}
+
+static void Draw3DCameraFrustums(SkCanvas* canvas, const Scene& scene, double timeMs, int64_t selectedId,
+                                 const SkM44& eye, const SkM44& lens, const SkMatrix& toTarget, float px) {
+    SkPaint paint;
+    paint.setAntiAlias(true);
+    paint.setStyle(SkPaint::kStroke_Style);
+    for (const Layer& l : scene.layers) {
+        if (l.kind != "camera" || !l.activeAt(timeMs)) continue;
+        const bool selected = l.id == selectedId;
+        const Placement p = EffectivePlacement(scene.layers, l, timeMs);
+        const float fov = l.camera.fov.get(0, l.localTime(timeMs), 60.0f);
+        const float halfRad = std::clamp(fov, 0.1f, 179.9f) * 0.5f * 3.14159265f / 180;
+        const float focal = std::max(scene.width, scene.height) / (2 * tanf(halfRad));
+        const float maxDim = (float)std::max(scene.width, scene.height);
+        const float len = std::clamp((std::fabs(p.z) > 10 ? std::fabs(p.z) : focal) * 0.35f, maxDim * 0.18f, maxDim * 0.55f);
+        const float hw = (scene.width * 0.5f) * len / std::max(focal, 1.0f);
+        const float hh = (scene.height * 0.5f) * len / std::max(focal, 1.0f);
+        const SkM44 turn = (scene.depthOrder ? p.tilt : SkM44()) * SkM44::Rotate({0, 0, 1}, p.rotation * 3.14159265f / 180);
+        const SkV3 origin{p.location.fX, p.location.fY, p.z};
+        auto at = [&](float x, float y, float z) {
+            const SkV4 d = turn.map(x, y, z, 0);
+            return SkV3{origin.x + d.x, origin.y + d.y, origin.z + d.z};
+        };
+        const SkV3 c[4] = {at(-hw, -hh, len), at(hw, -hh, len), at(hw, hh, len), at(-hw, hh, len)};
+        const SkV3 u0 = at(-hw * 0.28f, -hh, len);
+        const SkV3 u1 = at(hw * 0.28f, -hh, len);
+        const SkV3 uTip = at(0, -hh - hh * 0.28f, len);
+        const SkV3 aim = at(0, 0, len * 2.2f);
+        const SkColor mainColor = selected ? SkColorSetARGB(0xff, 0xff, 0x5c, 0x8a) : SkColorSetARGB(0xd8, 0xff, 0x7a, 0x9e);
+        const float width = selected ? std::max(2.0f, 2.4f * px) : std::max(1.4f, 1.7f * px);
+        paint.setStyle(SkPaint::kStroke_Style);
+        paint.setColor(mainColor);
+        paint.setStrokeWidth(width);
+        for (int i = 0; i < 4; i++) {
+            DrawLine3D(canvas, eye, lens, toTarget, origin, c[i], paint);
+            DrawLine3D(canvas, eye, lens, toTarget, c[i], c[(i + 1) % 4], paint);
+        }
+        DrawLine3D(canvas, eye, lens, toTarget, u0, uTip, paint);
+        DrawLine3D(canvas, eye, lens, toTarget, uTip, u1, paint);
+        paint.setColor(SkColorSetARGB(0x90, 0xff, 0x7a, 0x9e));
+        paint.setStrokeWidth(std::max(1.1f, 1.3f * px));
+        DrawLine3D(canvas, eye, lens, toTarget, origin, aim, paint);
+        SkPoint dot;
+        if (ProjectPoint3D(eye, lens, toTarget, origin, &dot)) {
+            paint.setStyle(SkPaint::kFill_Style);
+            paint.setColor(mainColor);
+            canvas->drawCircle(dot, std::max(3.5f, 4.0f * px), paint);
+        }
+    }
+}
+
 void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, double timeMs,
     float scale, float dx, float dy, uint32_t background, int64_t selectedId, int handles,
     const PreviewOptions& view, bool camera, const MediaPictures& pictures, const LayerEffects& effects) {
@@ -193,6 +303,22 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
 
         canvas->clear(background);
         const float px = view.refPx > 0 ? view.refPx : width / 1080.0f;
+        SkM44 spaceEye, spaceLens;
+        const bool space3d = SpaceViewMatrices(scene.width, scene.height, &spaceEye, &spaceLens);
+        const SkMatrix toTarget = SkMatrix::Translate(dx, dy).preScale(scale, scale);
+        const LayerEffects& fx = effects;
+        if (space3d) {
+            canvas->clear(SkColorSetRGB(0x16, 0x18, 0x20));
+            Draw3DSpaceGrid(canvas, scene, spaceEye, spaceLens, toTarget, px);
+            canvas->save();
+            canvas->translate(dx, dy);
+            canvas->scale(scale, scale);
+            SetLayerEffects(&fx, shown, true);
+            DrawLayerList(canvas, *shown, shown->layers, timeMs, pictures);
+            SetLayerEffects(nullptr, nullptr);
+            canvas->restore();
+            Draw3DCameraFrustums(canvas, scene, timeMs, selectedId, spaceEye, spaceLens, toTarget, px);
+        } else {
         const bool world = !camera && ActiveCamera(scene.layers, timeMs) != nullptr;
         auto drawScene = [&](SkCanvas* target, const LayerEffects* fx) {
             if (world) DrawWorld(target, *shown, timeMs, pictures, fx);
@@ -225,7 +351,6 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
             }
             canvas->restore();
         }
-        const LayerEffects& fx = effects;
         sk_sp<SkSurface> buffer;
         if (pixelArt) {
             buffer = canvas->makeSurface(canvas->imageInfo().makeWH(bufferW, bufferH));
@@ -247,7 +372,8 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
             canvas->restore();
         }
         if (view.gridSpacing > 0) DrawGrid(canvas, canvas->getBaseLayerSize(), scene, scale, dx, dy, view.gridSpacing);
-        DrawCameraFrames(canvas, scene, timeMs, camera, selectedId, SkMatrix::Translate(dx, dy).preScale(scale, scale), px);
+        DrawCameraFrames(canvas, scene, timeMs, camera, selectedId, toTarget, px);
+        }
         float xy[8];
         const Layer* selected = selectedId != 0 ? scene.layer(selectedId) : nullptr;
         if (selected && selected->kind == "camera") selected = nullptr;

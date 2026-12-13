@@ -3687,4 +3687,6 @@
     <string name="sprite_record">تسجيل</string>
     <string name="sprite_run">الجري</string>
     <string name="sprite_sprint">عدو سريع</string>
+    <string name="preview_3d_space">الفضاء ثلاثي الأبعاد</string>
+    <string name="preview_3d_reset">إعادة ضبط العرض ثلاثي الأبعاد</string>
 </resources>

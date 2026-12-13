@@ -3599,4 +3599,6 @@
     <string name="sprite_record">Nagraj</string>
     <string name="sprite_run">Bieg</string>
     <string name="sprite_sprint">Sprint</string>
+    <string name="preview_3d_space">Przestrzeń 3D</string>
+    <string name="preview_3d_reset">Resetuj widok 3D</string>
 </resources>

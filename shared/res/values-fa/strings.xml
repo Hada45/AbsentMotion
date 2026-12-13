@@ -3511,4 +3511,6 @@
     <string name="sprite_record">ضبط</string>
     <string name="sprite_run">دویدن</string>
     <string name="sprite_sprint">دوی سرعت</string>
+    <string name="preview_3d_space">فضای سه‌بعدی</string>
+    <string name="preview_3d_reset">بازنشانی نمای سه‌بعدی</string>
 </resources>

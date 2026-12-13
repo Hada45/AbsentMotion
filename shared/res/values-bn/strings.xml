@@ -3511,4 +3511,6 @@
     <string name="sprite_record">রেকর্ড</string>
     <string name="sprite_run">রান</string>
     <string name="sprite_sprint">স্প্রিন্ট</string>
+    <string name="preview_3d_space">3D স্পেস</string>
+    <string name="preview_3d_reset">3D ভিউ রিসেট করুন</string>
 </resources>

@@ -3467,4 +3467,6 @@
     <string name="sprite_record">录制</string>
     <string name="sprite_run">跑步</string>
     <string name="sprite_sprint">冲刺</string>
+    <string name="preview_3d_space">3D 空间</string>
+    <string name="preview_3d_reset">重置 3D 视图</string>
 </resources>

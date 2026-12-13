@@ -3555,4 +3555,6 @@
     <string name="sprite_record">Enregistrer</string>
     <string name="sprite_run">Course</string>
     <string name="sprite_sprint">Sprint</string>
+    <string name="preview_3d_space">Espace 3D</string>
+    <string name="preview_3d_reset">Réinitialiser la vue 3D</string>
 </resources>

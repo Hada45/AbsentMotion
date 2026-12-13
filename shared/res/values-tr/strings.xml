@@ -3511,4 +3511,6 @@
     <string name="sprite_record">Kayıt</string>
     <string name="sprite_run">Koş</string>
     <string name="sprite_sprint">Sprint</string>
+    <string name="preview_3d_space">3D Alan</string>
+    <string name="preview_3d_reset">3D görünümü sıfırla</string>
 </resources>

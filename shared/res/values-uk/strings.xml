@@ -3599,4 +3599,6 @@
     <string name="sprite_record">Запис</string>
     <string name="sprite_run">Біг</string>
     <string name="sprite_sprint">Спринт</string>
+    <string name="preview_3d_space">3D-простір</string>
+    <string name="preview_3d_reset">Скинути 3D-вигляд</string>
 </resources>

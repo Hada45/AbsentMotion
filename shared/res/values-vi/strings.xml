@@ -3467,4 +3467,6 @@
     <string name="sprite_record">Ghi</string>
     <string name="sprite_run">Chạy</string>
     <string name="sprite_sprint">Chạy nước rút</string>
+    <string name="preview_3d_space">Không gian 3D</string>
+    <string name="preview_3d_reset">Đặt lại góc nhìn 3D</string>
 </resources>

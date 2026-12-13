@@ -6385,6 +6385,8 @@
  "preset_shuffle": "Shuffle",
  "preset_stored": "Preset stored",
  "presets": "Presets",
+ "preview_3d_reset": "Reset 3D view",
+ "preview_3d_space": "3D Space",
  "preview_cache_cancel_render": "Stop rendering the preview",
  "preview_cache_failed": "The preview could not be rendered.",
  "preview_cache_no_memory": "Not enough memory for a rendered preview. It was removed.",

@@ -3555,4 +3555,6 @@
     <string name="sprite_record">Registra</string>
     <string name="sprite_run">Corri</string>
     <string name="sprite_sprint">Scatto</string>
+    <string name="preview_3d_space">Spazio 3D</string>
+    <string name="preview_3d_reset">Reimposta vista 3D</string>
 </resources>
