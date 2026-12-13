@@ -123,11 +123,12 @@
     <string name="camera_orbit_follow">Follow target transform</string>
     <string name="camera_orbit_position">Position</string>
     <string name="camera_orbit_rotation">Rotation</string>
-    <string name="camera_orbit_hint">Unchecked axes stay frozen at bind time. Rotation follows relative changes so the camera does not jump.</string>
+    <string name="camera_orbit_hint">X controls 360° azimuth, Y 360° elevation, and Z rope distance. Unchecked axes stay frozen at bind time.</string>
     <string name="camera_orbit_unbind_note">Orbit is off. Tap Unbind to release the camera while keeping its current pose.</string>
     <string name="camera_orbit_apply">Apply Orbit</string>
     <string name="camera_orbit_unbind">Unbind</string>
     <string name="camera_orbit_on">ON</string>
+    <string name="camera_orbit_badge">ORBIT 360°</string>
     <string name="camera_orbit_off">OFF</string>
     <string name="transform_double_tap_pivot">點兩下以移動錨點</string>
     <string name="transform_double_tap_layer">點兩下以移動圖層</string>

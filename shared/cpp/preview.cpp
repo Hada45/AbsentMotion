@@ -315,10 +315,12 @@ static void Draw3DCameraFrustums(SkCanvas* canvas, int width, int height, const 
         const float halfRad = std::clamp(fov, 0.1f, 179.9f) * 0.5f * 3.14159265f / 180;
         const float focal = std::max(scene.width, scene.height) / (2 * tanf(halfRad));
         const float maxDim = (float)std::max(scene.width, scene.height);
-        const float len = std::clamp((std::fabs(p.z) > 10 ? std::fabs(p.z) : focal) * 0.35f, maxDim * 0.18f, maxDim * 0.55f);
-        const float hw = (scene.width * 0.5f) * len / std::max(focal, 1.0f);
-        const float hh = (scene.height * 0.5f) * len / std::max(focal, 1.0f);
-        const SkM44 turn = (scene.depthOrder ? p.tilt : SkM44()) * SkM44::Rotate({0, 0, 1}, p.rotation * 3.14159265f / 180);
+        const float len = maxDim * 0.22f;
+        const float aspect = scene.height > 0 ? (float)scene.width / (float)scene.height : 1.0f;
+        const float rawHw = (scene.width * 0.5f) * len / std::max(focal, 1.0f);
+        const float hw = std::clamp(rawHw, len * 0.18f, len * 1.35f);
+        const float hh = hw / std::max(aspect, 0.1f);
+        const SkM44 turn = ((scene.depthOrder || l.camera.orbit.target != 0) ? p.tilt : SkM44()) * SkM44::Rotate({0, 0, 1}, p.rotation * 3.14159265f / 180);
         const SkV3 origin{p.location.fX, p.location.fY, p.z};
         auto at = [&](float x, float y, float z) {
             const SkV4 d = turn.map(x, y, z, 0);
@@ -337,8 +339,32 @@ static void Draw3DCameraFrustums(SkCanvas* canvas, int width, int height, const 
         }
         AddLine3D(&batch, width, height, eye, lens, toTarget, u0, uTip, w, mainColor);
         AddLine3D(&batch, width, height, eye, lens, toTarget, uTip, u1, w, mainColor);
-        AddLine3D(&batch, width, height, eye, lens, toTarget, origin, aim, std::max(1.1f, 1.3f * px),
-                  SkColorSetARGB(0x90, 0xff, 0x7a, 0x9e));
+        bool drewOrbit = false;
+        if (l.camera.orbit.target != 0) {
+            const CameraOrbit& orb = l.camera.orbit;
+            for (const Layer& s : scene.layers) {
+                if (s.id != orb.target || &s == &l) continue;
+                const Placement tp = EffectivePlacement(scene.layers, s, timeMs);
+                const SkV3 pivot{
+                    orb.px ? tp.location.fX : orb.anchorPos[0],
+                    orb.py ? tp.location.fY : orb.anchorPos[1],
+                    orb.pz ? tp.z : orb.anchorPos[2],
+                };
+                const SkColor tetherColor = SkColorSetARGB(0xa0, 0x5c, 0xd6, 0xb8);
+                AddLine3D(&batch, width, height, eye, lens, toTarget, origin, pivot, std::max(1.2f, 1.4f * px), tetherColor);
+                SkPoint pivotDot;
+                if (ProjectPoint3D(eye, lens, toTarget, pivot, &pivotDot) &&
+                    pivotDot.fX >= -8.0f && pivotDot.fX <= width + 8.0f && pivotDot.fY >= -8.0f && pivotDot.fY <= height + 8.0f) {
+                    batch.addDiamond(pivotDot, std::max(3.0f, 3.5f * px), tetherColor);
+                }
+                drewOrbit = true;
+                break;
+            }
+        }
+        if (!drewOrbit) {
+            AddLine3D(&batch, width, height, eye, lens, toTarget, origin, aim, std::max(1.1f, 1.3f * px),
+                      SkColorSetARGB(0x90, 0xff, 0x7a, 0x9e));
+        }
         SkPoint dot;
         if (ProjectPoint3D(eye, lens, toTarget, origin, &dot) &&
             dot.fX >= -8.0f && dot.fX <= width + 8.0f && dot.fY >= -8.0f && dot.fY <= height + 8.0f) {

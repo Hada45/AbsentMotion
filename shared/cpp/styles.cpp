@@ -314,7 +314,7 @@ Placement Effective(const std::vector<Layer>& siblings, const Layer& l, double t
     Placement own = Own(l, timeMs);
     if (depth >= kMaxParentDepth) return own;
     const Layer* parent = nullptr;
-    if (l.parent != 0) {
+    if (l.parent != 0 && !(l.kind == "camera" && l.camera.orbit.target != 0)) {
         for (const Layer& s : siblings) {
             if (s.id == l.parent && &s != &l) { parent = &s; break; }
         }
@@ -339,21 +339,25 @@ Placement Effective(const std::vector<Layer>& siblings, const Layer& l, double t
             if (s.id != orb.target || &s == &l) continue;
             const Placement tp = Effective(siblings, s, timeMs, depth + 1);
             const SkV3 te = EffectiveEuler(siblings, s, timeMs, depth + 1);
-            const float dpx = orb.px ? (tp.location.fX - orb.anchorPos[0]) : 0.0f;
-            const float dpy = orb.py ? (tp.location.fY - orb.anchorPos[1]) : 0.0f;
-            const float dpz = orb.pz ? (tp.z - orb.anchorPos[2]) : 0.0f;
+            const float tx = orb.px ? tp.location.fX : orb.anchorPos[0];
+            const float ty = orb.py ? tp.location.fY : orb.anchorPos[1];
+            const float tz = orb.pz ? tp.z : orb.anchorPos[2];
             const float drx = orb.rx ? (te.x - orb.anchorRot[0]) : 0.0f;
             const float dry = orb.ry ? (te.y - orb.anchorRot[1]) : 0.0f;
             const float drz = orb.rz ? (te.z - orb.anchorRot[2]) : 0.0f;
-            const SkM44 orbitRot = SkM44::Rotate({0, 1, 0}, -dry * kRadians) *
-                                   SkM44::Rotate({1, 0, 0}, -drx * kRadians) *
-                                   SkM44::Rotate({0, 0, 1}, drz * kRadians);
-            const SkV4 off = orbitRot.map(own.location.fX - orb.anchorPos[0],
-                                          own.location.fY - orb.anchorPos[1],
-                                          own.z - orb.anchorPos[2], 0.0f);
-            own.location = {orb.anchorPos[0] + dpx + off.x, orb.anchorPos[1] + dpy + off.y};
-            own.z = orb.anchorPos[2] + dpz + off.z;
-            if (drx != 0 || dry != 0 || drz != 0) own.tilt = orbitRot * own.tilt;
+            const float az = own.location.fX + dry;
+            const float el = own.location.fY + drx;
+            const float dist = std::max(1.0f, std::fabs(own.z));
+            const float azRad = az * kRadians;
+            const float elRad = el * kRadians;
+            const float ce = cosf(elRad);
+            own.location = {tx + dist * ce * sinf(azRad), ty - dist * sinf(elRad)};
+            own.z = tz - dist * ce * cosf(azRad);
+            const float t = l.localTime(timeMs);
+            const float finalTx = el + l.tilt.get(0, t, 0.0f);
+            const float finalTy = az + l.tilt.get(1, t, 0.0f);
+            own.tilt = SkM44::Rotate({0, 1, 0}, -finalTy * kRadians) * SkM44::Rotate({1, 0, 0}, -finalTx * kRadians);
+            own.rotation = own.rotation + drz;
             break;
         }
     }

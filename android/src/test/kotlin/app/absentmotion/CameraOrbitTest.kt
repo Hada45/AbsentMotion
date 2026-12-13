@@ -11,6 +11,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
 
 class CameraOrbitTest {
     private fun makeScene(targetRotY: Float = 0f, camPos: String = "360,360,-600"): Scene {
@@ -57,7 +59,7 @@ class CameraOrbitTest {
     }
 
     @Test
-    fun orbitBindFollowsRelativeTarget360AndUnbindsWithoutJump() {
+    fun sphericalOrbitBindAnd360AzimuthElevationDistance() {
         val s0 = makeScene(targetRotY = 0f)
         val bound = s0.applyCameraOrbit(
             cameraId = 1L,
@@ -74,38 +76,64 @@ class CameraOrbitTest {
         assertTrue(bound.depthOrder)
         assertNotNull(bound.layer(1L)!!.cameraOrbit())
 
-        val (bindPos, bindRot) = bound.orbitEffectiveCamera(bound.layer(1L)!!, 0)
+        val storedCam = bound.layer(1L)!!
+        assertEquals(0f, storedCam.location[0], 0.01f)
+        assertEquals(0f, storedCam.location[1], 0.01f)
+        assertEquals(600f, storedCam.location[2], 0.01f)
+        assertEquals(0f, storedCam.tilt[0], 0.01f)
+        assertEquals(0f, storedCam.tilt[1], 0.01f)
+
+        val (bindPos, bindRot) = bound.orbitEffectiveCamera(storedCam, 0)
         assertEquals(360f, bindPos[0], 0.01f)
         assertEquals(360f, bindPos[1], 0.01f)
         assertEquals(-600f, bindPos[2], 0.01f)
+        assertEquals(0f, bindRot[0], 0.01f)
         assertEquals(0f, bindRot[1], 0.01f)
+        assertEquals(0f, bindRot[2], 0.01f)
+
+        val az90 = bound.update(1L) { l -> l.withTransform("location", 90f, 0f, 600f) }
+        val (p90, r90) = az90.orbitEffectiveCamera(az90.layer(1L)!!, 0)
+        assertEquals(960f, p90[0], 0.05f)
+        assertEquals(360f, p90[1], 0.05f)
+        assertEquals(0f, p90[2], 0.05f)
+        assertEquals(90f, r90[1], 0.05f)
+
+        val az180 = bound.update(1L) { l -> l.withTransform("location", 180f, 0f, 600f) }
+        val (p180, r180) = az180.orbitEffectiveCamera(az180.layer(1L)!!, 0)
+        assertEquals(360f, p180[0], 0.05f)
+        assertEquals(360f, p180[1], 0.05f)
+        assertEquals(600f, p180[2], 0.05f)
+        assertEquals(180f, r180[1], 0.05f)
+
+        val az360 = bound.update(1L) { l -> l.withTransform("location", 360f, 0f, 600f) }
+        val (p360, r360) = az360.orbitEffectiveCamera(az360.layer(1L)!!, 0)
+        assertEquals(360f, p360[0], 0.05f)
+        assertEquals(360f, p360[1], 0.05f)
+        assertEquals(-600f, p360[2], 0.05f)
+        assertEquals(360f, r360[1], 0.05f)
+
+        val el45 = bound.update(1L) { l -> l.withTransform("location", 0f, 45f, 600f) }
+        val (pEl45, rEl45) = el45.orbitEffectiveCamera(el45.layer(1L)!!, 0)
+        val elRad = Math.toRadians(45.0)
+        assertEquals(360f, pEl45[0], 0.05f)
+        assertEquals((360.0 - 600.0 * sin(elRad)).toFloat(), pEl45[1], 0.05f)
+        assertEquals((-600.0 * cos(elRad)).toFloat(), pEl45[2], 0.05f)
+        assertEquals(45f, rEl45[0], 0.05f)
+
+        val dist1200 = bound.update(1L) { l -> l.withTransform("location", 0f, 0f, 1200f) }
+        val (pD1200, _) = dist1200.orbitEffectiveCamera(dist1200.layer(1L)!!, 0)
+        assertEquals(360f, pD1200[0], 0.05f)
+        assertEquals(360f, pD1200[1], 0.05f)
+        assertEquals(-1200f, pD1200[2], 0.05f)
 
         val movedTarget = bound.update(2L) { l ->
             l.withTransform("location", 460f, 500f, 100f).withTilt(0f, 90f)
         }
-        val (p90, r90) = movedTarget.orbitEffectiveCamera(movedTarget.layer(1L)!!, 0)
-        assertEquals(1060f, p90[0], 0.05f)
-        assertEquals(360f, p90[1], 0.05f)
-        assertEquals(100f, p90[2], 0.05f)
-        assertEquals(90f, r90[1], 0.05f)
-
-        val rotated180 = movedTarget.update(2L) { l ->
-            l.withTransform("location", 360f, 360f, 0f).withTilt(0f, 180f)
-        }
-        val (p180, r180) = rotated180.orbitEffectiveCamera(rotated180.layer(1L)!!, 0)
-        assertEquals(360f, p180[0], 0.05f)
-        assertEquals(360f, p180[1], 0.05f)
-        assertEquals(600f, p180[2], 0.05f)
-        assertEquals(180f, kotlin.math.abs(r180[1]), 0.05f)
-
-        val rotated360 = movedTarget.update(2L) { l ->
-            l.withTransform("location", 360f, 360f, 0f).withTilt(0f, 360f)
-        }
-        val (p360, r360) = rotated360.orbitEffectiveCamera(rotated360.layer(1L)!!, 0)
-        assertEquals(360f, p360[0], 0.05f)
-        assertEquals(360f, p360[1], 0.05f)
-        assertEquals(-600f, p360[2], 0.05f)
-        assertEquals(0f, r360[1], 0.05f)
+        val (pT90, rT90) = movedTarget.orbitEffectiveCamera(movedTarget.layer(1L)!!, 0)
+        assertEquals(1060f, pT90[0], 0.05f)
+        assertEquals(360f, pT90[1], 0.05f)
+        assertEquals(100f, pT90[2], 0.05f)
+        assertEquals(90f, rT90[1], 0.05f)
 
         val unbound = movedTarget.applyCameraOrbit(
             cameraId = 1L,

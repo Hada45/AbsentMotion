@@ -123,11 +123,12 @@
     <string name="camera_orbit_follow">Ikuti transform target</string>
     <string name="camera_orbit_position">Posisi</string>
     <string name="camera_orbit_rotation">Rotasi</string>
-    <string name="camera_orbit_hint">Axis yang tidak dicentang dibekukan saat ikatan diterapkan. Rotasi mengikuti perubahan relatif target agar kamera tidak meloncat.</string>
+    <string name="camera_orbit_hint">X mengatur azimuth 360°, Y elevasi 360°, dan Z panjang tali. Axis yang tidak dicentang dibekukan saat ikatan diterapkan.</string>
     <string name="camera_orbit_unbind_note">Orbit dinonaktifkan. Tekan Lepas Ikatan untuk melepas kamera sambil mempertahankan pose saat ini.</string>
     <string name="camera_orbit_apply">Terapkan Orbit</string>
     <string name="camera_orbit_unbind">Lepas Ikatan</string>
     <string name="camera_orbit_on">ON</string>
+    <string name="camera_orbit_badge">ORBIT 360°</string>
     <string name="camera_orbit_off">OFF</string>
     <string name="transform_double_tap_pivot">Ketuk dua kali untuk memindahkan pivot</string>
     <string name="transform_double_tap_layer">Ketuk dua kali untuk memindahkan lapisan</string>

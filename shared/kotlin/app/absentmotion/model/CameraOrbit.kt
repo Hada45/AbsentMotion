@@ -2,10 +2,10 @@ package app.absentmotion.model
 
 import app.absentmotion.editor.place
 import kotlin.math.abs
-import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.round
+import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.sin
 
 data class CameraOrbitConfig(
@@ -19,8 +19,6 @@ data class CameraOrbitConfig(
     val anchorPos: FloatArray = floatArrayOf(0f, 0f, 0f),
     val anchorRot: FloatArray = floatArrayOf(0f, 0f, 0f),
 )
-
-private val OrbitIdentity = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 
 private fun orbitSpin(axis: Int, degrees: Double): DoubleArray {
     val r = Math.toRadians(degrees)
@@ -59,26 +57,19 @@ fun localMoveStep(
     return floatArrayOf(out[0].toFloat(), out[1].toFloat(), out[2].toFloat())
 }
 
-fun decomposeCameraBasis(m: DoubleArray, nearRotZ: Float, nearTiltY: Float): FloatArray {
-    val sX = (-m[5]).coerceIn(-1.0, 1.0)
-    val pitch = asin(sX)
-    val cX = cos(pitch)
-    val yaw: Double
-    val roll: Double
-    if (abs(cX) > 1e-6) {
-        yaw = atan2(m[2], m[8])
-        roll = atan2(m[3], m[4])
-    } else {
-        yaw = atan2(-m[6], m[0])
-        roll = 0.0
-    }
-    val tx = (-Math.toDegrees(pitch)).toFloat()
-    val rawTy = (-Math.toDegrees(yaw)).toFloat()
-    val rawRz = Math.toDegrees(roll).toFloat()
-    val ty = rawTy + (360f * round(((nearTiltY - rawTy) / 360f).toDouble())).toFloat()
-    val rz = rawRz + (360f * round(((nearRotZ - rawRz) / 360f).toDouble())).toFloat()
-    return floatArrayOf(tx, ty, rz)
+private fun cartesianToOrbit(camPos: FloatArray, targetPos: FloatArray): FloatArray {
+    val dx = (camPos[0] - targetPos[0]).toDouble()
+    val dy = (camPos[1] - targetPos[1]).toDouble()
+    val dz = (camPos[2] - targetPos[2]).toDouble()
+    val horiz = hypot(dx, dz)
+    val dist = max(1.0, hypot(horiz, dy)).toFloat()
+    val az = Math.toDegrees(atan2(dx, -dz)).toFloat()
+    val el = Math.toDegrees(atan2(-dy, horiz)).toFloat()
+    return floatArrayOf(az, el, dist)
 }
+
+private fun Layer.withFreshTransform(name: String, vararg values: Float): Layer =
+    withElement(PropRef(PropRef.Kind.Transform, name), XmlNode(name, linkedMapOf("value" to formatFloats(values))))
 
 fun Layer.cameraOrbit(): CameraOrbitConfig? {
     val child = node.child("orbit") ?: return null
@@ -137,25 +128,24 @@ fun Scene.orbitEffectiveCamera(camera: Layer, timeMs: Int): Pair<FloatArray, Flo
     val target = layer(orb.targetId)?.takeIf { it.id != camera.id } ?: return ownPos to ownEuler
     val tp = place(target, timeMs)
     val te = effectiveEuler(target, timeMs)
-    val dpx = if (orb.px) tp.x - orb.anchorPos[0] else 0f
-    val dpy = if (orb.py) tp.y - orb.anchorPos[1] else 0f
-    val dpz = if (orb.pz) tp.z - orb.anchorPos[2] else 0f
+    val tx = if (orb.px) tp.x else orb.anchorPos[0]
+    val ty = if (orb.py) tp.y else orb.anchorPos[1]
+    val tz = if (orb.pz) tp.z else orb.anchorPos[2]
     val drx = if (orb.rx) te[0] - orb.anchorRot[0] else 0f
     val dry = if (orb.ry) te[1] - orb.anchorRot[1] else 0f
     val drz = if (orb.rz) te[2] - orb.anchorRot[2] else 0f
-    val orbitRot = cameraBasis(drx, dry, drz)
-    val off = orbitRot.orbitOn(
-        (ownPos[0] - orb.anchorPos[0]).toDouble(),
-        (ownPos[1] - orb.anchorPos[1]).toDouble(),
-        (ownPos[2] - orb.anchorPos[2]).toDouble(),
-    )
+    val az = loc[0] + dry
+    val el = loc[1] + drx
+    val dist = max(1f, abs(loc[2]))
+    val azRad = Math.toRadians(az.toDouble())
+    val elRad = Math.toRadians(el.toDouble())
+    val ce = cos(elRad)
     val effPos = floatArrayOf(
-        orb.anchorPos[0] + dpx + off[0].toFloat(),
-        orb.anchorPos[1] + dpy + off[1].toFloat(),
-        orb.anchorPos[2] + dpz + off[2].toFloat(),
+        (tx + dist * ce * sin(azRad)).toFloat(),
+        (ty - dist * sin(elRad)).toFloat(),
+        (tz - dist * ce * cos(azRad)).toFloat(),
     )
-    val effBasis = if (drx != 0f || dry != 0f || drz != 0f) orbitMul(orbitRot, cameraBasis(tilt[0], tilt[1], rotZ)) else OrbitIdentity
-    val effEuler = if (drx != 0f || dry != 0f || drz != 0f) decomposeCameraBasis(effBasis, rotZ, tilt[1]) else ownEuler
+    val effEuler = floatArrayOf(el + tilt[0], az + tilt[1], rotZ + drz)
     return effPos to effEuler
 }
 
@@ -172,14 +162,20 @@ fun Scene.applyCameraOrbit(
     rz: Boolean,
 ): Scene {
     val camera = layer(cameraId)?.takeIf { it.kind == "camera" } ?: return this
-    val hadOrbit = camera.cameraOrbit() != null
+    val existing = camera.cameraOrbit()
+    val hadOrbit = existing != null
     val (effPos, effEuler) = orbitEffectiveCamera(camera, timeMs)
-    fun baked(base: Layer): Layer = base.at(timeMs, fps)
-        .withTransform("location", effPos[0], effPos[1], effPos[2])
-        .withTilt(effEuler[0], effEuler[1])
-        .withTransform("rotation", effEuler[2])
     if (!enabled || targetId == null) {
-        return update(cameraId) { l -> (if (hadOrbit) baked(l) else l).withCameraOrbit(null) }
+        return update(cameraId) { l ->
+            val next = if (hadOrbit) {
+                l.withFreshTransform("location", effPos[0], effPos[1], effPos[2])
+                    .withFreshTransform("tilt", effEuler[0], effEuler[1])
+                    .withFreshTransform("rotation", effEuler[2])
+            } else {
+                l
+            }
+            next.withCameraOrbit(null)
+        }
     }
     val target = layer(targetId)?.takeIf { it.id != cameraId } ?: return this
     val tp = place(target, timeMs)
@@ -195,6 +191,29 @@ fun Scene.applyCameraOrbit(
         anchorPos = floatArrayOf(tp.x, tp.y, tp.z),
         anchorRot = floatArrayOf(te[0], te[1], te[2]),
     )
-    val withDepth = if ((rx || ry || rz) && !depthOrder) withDepthOrder(true) else this
-    return withDepth.update(cameraId) { l -> (if (hadOrbit) baked(l) else l).withCameraOrbit(config) }
+    val withDepth = if (!depthOrder) withDepthOrder(true) else this
+    return withDepth.update(cameraId) { l ->
+        val unparented = l.copy(node = l.node.with("parent", null))
+        val keepKeys = existing != null && existing.targetId == targetId &&
+            unparented.element(PropRef(PropRef.Kind.Transform, "location"))?.isKeyframed == true
+        val prepared = if (keepKeys) {
+            unparented
+        } else {
+            val sph = cartesianToOrbit(effPos, config.anchorPos)
+            val offTx = if (hadOrbit) effEuler[0] - sph[1] else 0f
+            val offTy = if (hadOrbit) effEuler[1] - sph[0] else 0f
+            val offRz = if (hadOrbit) effEuler[2] else 0f
+            if (existing == null || existing.targetId != targetId) {
+                unparented.withFreshTransform("location", sph[0], sph[1], sph[2])
+                    .withFreshTransform("tilt", offTx, offTy)
+                    .withFreshTransform("rotation", offRz)
+            } else {
+                unparented.at(timeMs, fps)
+                    .withTransform("location", sph[0], sph[1], sph[2])
+                    .withTilt(offTx, offTy)
+                    .withTransform("rotation", offRz)
+            }
+        }
+        prepared.withCameraOrbit(config)
+    }
 }

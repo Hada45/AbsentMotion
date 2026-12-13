@@ -545,17 +545,24 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
                 if (next && shown == PIVOT_TAB) state.transformTab = 0
                 close()
             }
+            val orbitOn = selected.kind == "camera" && selected.cameraOrbit() != null
             MenuRow(
                 stringResource(R.string.transform_reference_space),
-                trailingText = stringResource(if (state.settings.moveLocalSpace) R.string.transform_space_local else R.string.transform_space_world),
-                trailingTint = if (state.settings.moveLocalSpace) Am.Accent else Am.Caption,
+                enabled = !orbitOn,
+                trailingText = stringResource(
+                    when {
+                        orbitOn -> R.string.camera_orbit_badge
+                        state.settings.moveLocalSpace -> R.string.transform_space_local
+                        else -> R.string.transform_space_world
+                    },
+                ),
+                trailingTint = if (orbitOn || state.settings.moveLocalSpace) Am.Accent else Am.Caption,
                 divider = true,
             ) {
                 state.settings.moveLocalSpace = !state.settings.moveLocalSpace
                 close()
             }
             if (selected.kind == "camera") {
-                val orbitOn = selected.cameraOrbit() != null
                 MenuRow(
                     stringResource(R.string.camera_orbit_title),
                     trailingText = stringResource(if (orbitOn) R.string.camera_orbit_on else R.string.camera_orbit_off),
