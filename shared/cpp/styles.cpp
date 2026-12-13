@@ -360,6 +360,24 @@ Placement Effective(const std::vector<Layer>& siblings, const Layer& l, double t
             own.rotation = own.rotation + drz;
             break;
         }
+    } else if (l.kind == "camera" && l.camera.lookAtTarget != 0 && depth < kMaxParentDepth) {
+        for (const Layer& s : siblings) {
+            if (s.id != l.camera.lookAtTarget || &s == &l) continue;
+            const Placement tp = Effective(siblings, s, timeMs, depth + 1);
+            const float vx = tp.location.fX - own.location.fX;
+            const float vy = tp.location.fY - own.location.fY;
+            const float vz = tp.z - own.z;
+            const float horiz = hypotf(vx, vz);
+            if (hypotf(horiz, vy) > 1e-4f) {
+                const float lookTy = atan2f(-vx, vz) / kRadians;
+                const float lookTx = atan2f(vy, horiz) / kRadians;
+                const float t = l.localTime(timeMs);
+                const float finalTx = lookTx + l.tiltAxis(0, t);
+                const float finalTy = lookTy + l.tiltAxis(1, t);
+                own.tilt = SkM44::Rotate({0, 1, 0}, -finalTy * kRadians) * SkM44::Rotate({1, 0, 0}, -finalTx * kRadians);
+            }
+            break;
+        }
     }
     if (!followPath || !FollowsPath(l)) return own;
     const Layer* source = PathSource(siblings, l);

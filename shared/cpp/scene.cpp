@@ -540,6 +540,10 @@ void ParseCamera(const XmlNode& n, Camera* c) {
                 const std::vector<float> ar = ParseValue(k->attr("anchorRot"));
                 for (int i = 0; i < 3 && i < (int)ar.size(); i++) c->orbit.anchorRot[i] = ar[i];
             }
+        } else if (k->name == "lookAt") {
+            const char* target = k->attr("target");
+            const int64_t tid = target ? strtoll(target, nullptr, 10) : 0;
+            if (tid > 0) c->lookAtTarget = tid;
         }
     }
 }

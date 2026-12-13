@@ -507,7 +507,7 @@ private class FixedPosition(private val at: IntOffset) : PopupPositionProvider {
 }
 
 @Composable
-internal fun ProjectSettingsPopup(state: EditorState, onDismiss: () -> Unit) {
+internal fun ProjectSettingsPopup(state: EditorState, onMediaSlots: () -> Unit = {}, onDismiss: () -> Unit) {
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val top = WindowInsets.statusBars.getTop(density)
@@ -516,13 +516,13 @@ internal fun ProjectSettingsPopup(state: EditorState, onDismiss: () -> Unit) {
     val position = remember(top) { FixedPosition(IntOffset(0, top)) }
     Popup(position, onDismiss, PopupProperties(focusable = true)) {
         Box(Modifier.size(area).presenceScrim(Color.Black.copy(alpha = 0.3f)).pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
-            SettingsPanel(state, onDismiss, Modifier.align(Alignment.BottomCenter).presence(slide = 1f, fade = false))
+            SettingsPanel(state, onMediaSlots, onDismiss, Modifier.align(Alignment.BottomCenter).presence(slide = 1f, fade = false))
         }
     }
 }
 
 @Composable
-private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: Modifier) {
+private fun SettingsPanel(state: EditorState, onMediaSlots: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
     if (state.inGroup) {
         GroupSettingsPanel(state, onDismiss, modifier)
         return
@@ -540,7 +540,7 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
         change(width = w, height = h)
     }
     Column(
-        modifier.fillMaxWidth().height(if (scene.isElement) 447.dp else 377.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(MenuBg)
+        modifier.fillMaxWidth().height(if (scene.isElement) 497.dp else 427.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(MenuBg)
             .pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = if (LocalWide.current) ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 420.dp) / 2).coerceAtLeast(0.dp) else 0.dp),
     ) {
@@ -599,6 +599,16 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.earlier_versions), Modifier.weight(1f), color = Am.Navy, fontSize = 15.sp, maxLines = 1)
+                Icon(ChromeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.Navy)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        SettingRow(stringResource(R.string.media_slots_title)) {
+            Row(
+                Modifier.fillMaxSize().clip(FieldShape).background(Am.Card).clickable { onDismiss(); onMediaSlots() }.padding(start = 10.dp, end = 4.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.media_slots_action), Modifier.weight(1f), color = Am.Navy, fontSize = 15.sp, maxLines = 1)
                 Icon(ChromeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.Navy)
             }
         }

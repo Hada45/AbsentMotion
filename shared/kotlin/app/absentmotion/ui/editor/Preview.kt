@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -665,24 +667,21 @@ private fun Space3dHud(state: EditorState, modifier: Modifier) {
     val resetLabel = stringResource(R.string.preview_3d_reset)
     val closeLabel = stringResource(R.string.preview_3d_space)
     Row(
-        modifier.padding(start = 10.dp, top = 10.dp)
+        modifier.padding(start = 10.dp, top = 10.dp, end = 10.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(Color(0xCC1C2030))
             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("3D", color = Am.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text(
-            resetLabel,
-            Modifier.clip(RoundedCornerShape(4.dp))
-                .clickable { state.resetSpaceView() }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            color = Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-        )
+        SpaceAngleChip(stringResource(R.string.preview_3d_iso)) { state.setSpacePreset(32f, 22f, 1.6f) }
+        SpaceAngleChip(stringResource(R.string.preview_3d_front)) { state.setSpacePreset(0f, 0f, 1.6f) }
+        SpaceAngleChip(stringResource(R.string.preview_3d_top)) { state.setSpacePreset(0f, 84f, 1.85f) }
+        SpaceAngleChip(stringResource(R.string.preview_3d_side)) { state.setSpacePreset(90f, 0f, 1.6f) }
+        SpaceAngleChip(resetLabel) { state.resetSpaceView() }
         Text(
             "×",
             Modifier.clip(RoundedCornerShape(4.dp))
@@ -694,6 +693,20 @@ private fun Space3dHud(state: EditorState, modifier: Modifier) {
             fontWeight = FontWeight.Bold,
         )
     }
+}
+
+@Composable
+private fun SpaceAngleChip(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        Modifier.clip(RoundedCornerShape(4.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        color = Color.White,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+    )
 }
 
 @Composable

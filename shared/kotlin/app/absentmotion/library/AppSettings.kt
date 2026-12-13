@@ -49,6 +49,7 @@ class AppSettings(private val context: Context) {
     private var rotateFreeState by mutableStateOf(prefs.getBoolean("rotateFree", false))
     private var moveXyzRotationState by mutableStateOf(prefs.getBoolean("moveXyzRotation", false))
     private var moveLocalSpaceState by mutableStateOf(prefs.getBoolean("moveLocalSpace", false))
+    private var savedEasingPresetsState by mutableStateOf(parseSavedEasingPresets(prefs.getString("savedEasingPresets", null)))
     private var graphicsChoiceState by mutableStateOf(
         prefs.getString("graphicsBackend", null)?.let { saved -> GraphicsChoice.entries.firstOrNull { it.pref == saved } }
             ?: if (prefs.getBoolean("graphicsOpenGl", false)) GraphicsChoice.OpenGl else GraphicsChoice.Auto,
@@ -525,6 +526,22 @@ class AppSettings(private val context: Context) {
         get() = sortByState
         set(value) { sortByState = value; prefs.edit().putString("sortBy", value).apply() }
 
+    val savedEasingPresets: List<SavedEasingPreset> get() = savedEasingPresetsState
+
+    fun saveEasingPreset(name: String, easing: app.absentmotion.model.Easing) {
+        val clean = name.trim().take(SavedSizes.MAX_NAME).ifEmpty { return }
+        val item = SavedEasingPreset(clean, easing.toString())
+        val next = listOf(item) + savedEasingPresetsState.filterNot { it.name.equals(clean, ignoreCase = true) }
+        savedEasingPresetsState = next
+        prefs.edit().putString("savedEasingPresets", encodeSavedEasingPresets(next)).apply()
+    }
+
+    fun deleteEasingPreset(name: String) {
+        val next = savedEasingPresetsState.filterNot { it.name == name }
+        savedEasingPresetsState = next
+        prefs.edit().putString("savedEasingPresets", encodeSavedEasingPresets(next)).apply()
+    }
+
     var newProject: NewProjectChoice
         get() = NewProjectChoice(
             prefs.getString("np.aspect", "1:1")!!, prefs.getInt("np.resolution", 1080),
@@ -562,6 +579,24 @@ data class NewProjectChoice(
     val fps: Int,
     val background: Int,
 )
+
+data class SavedEasingPreset(val name: String, val easing: String)
+
+fun parseSavedEasingPresets(raw: String?): List<SavedEasingPreset> = runCatching {
+    val array = JSONArray(raw ?: return emptyList())
+    (0 until array.length()).mapNotNull { i ->
+        runCatching {
+            val o = array.getJSONObject(i)
+            val n = o.optString("n", "").trim()
+            val e = o.optString("e", "").trim()
+            if (n.isNotEmpty() && e.isNotEmpty()) SavedEasingPreset(n, e) else null
+        }.getOrNull()
+    }
+}.getOrDefault(emptyList())
+
+fun encodeSavedEasingPresets(list: List<SavedEasingPreset>): String = JSONArray().also { array ->
+    list.forEach { array.put(JSONObject().put("n", it.name).put("e", it.easing)) }
+}.toString()
 
 data class SavedSize(val name: String, val width: Int, val height: Int) {
     val label get() = "$width × $height"

@@ -109,6 +109,11 @@ fun Layer.withCameraOrbit(config: CameraOrbitConfig?): Layer {
     return copy(node = node.withChild("orbit", XmlNode("orbit", attrs)))
 }
 
+fun Layer.cameraLookAt(): Long? = node.child("lookAt")?.get("target")?.toLongOrNull()?.takeIf { it > 0L }
+
+fun Layer.withCameraLookAt(targetId: Long?): Layer =
+    copy(node = node.withChild("lookAt", targetId?.takeIf { it > 0L }?.let { XmlNode("lookAt", linkedMapOf("target" to it.toString())) }))
+
 fun Scene.orbitTargets(cameraId: Long): List<Layer> =
     layers.filter { it.id != cameraId && it.kind != "camera" && it.kind != "audio" }
 
@@ -130,7 +135,22 @@ fun Scene.orbitEffectiveCamera(camera: Layer, timeMs: Int): Pair<FloatArray, Flo
     val rotZ = at.transform("rotation", 0f)[0]
     val ownPos = floatArrayOf(loc[0], loc[1], loc[2])
     val ownEuler = floatArrayOf(tilt[0], tilt[1], rotZ)
-    val orb = camera.cameraOrbit() ?: return ownPos to ownEuler
+    val orb = camera.cameraOrbit()
+    if (orb == null) {
+        val lookTargetId = camera.cameraLookAt() ?: return ownPos to ownEuler
+        val target = layer(lookTargetId)?.takeIf { it.id != camera.id } ?: return ownPos to ownEuler
+        val tp = place(target, timeMs)
+        val vx = tp.x - ownPos[0]
+        val vy = tp.y - ownPos[1]
+        val vz = tp.z - ownPos[2]
+        val horiz = hypot(vx.toDouble(), vz.toDouble())
+        if (hypot(horiz, vy.toDouble()) > 1e-4) {
+            val lookTy = Math.toDegrees(atan2(-vx.toDouble(), vz.toDouble())).toFloat()
+            val lookTx = Math.toDegrees(atan2(vy.toDouble(), horiz)).toFloat()
+            return ownPos to floatArrayOf(lookTx + tilt[0], lookTy + tilt[1], rotZ)
+        }
+        return ownPos to ownEuler
+    }
     val target = layer(orb.targetId)?.takeIf { it.id != camera.id } ?: return ownPos to ownEuler
     val tp = place(target, timeMs)
     val te = effectiveEuler(target, timeMs)
@@ -221,6 +241,35 @@ fun Scene.applyCameraOrbit(
                     .withTransform("rotation", offRz)
             }
         }
-        prepared.withCameraOrbit(config)
+        prepared.withCameraOrbit(config).withCameraLookAt(null)
+    }
+}
+
+fun Scene.applyCameraLookAt(cameraId: Long, timeMs: Int, targetId: Long?): Scene {
+    val camera = layer(cameraId)?.takeIf { it.kind == "camera" } ?: return this
+    val hadOrbit = camera.cameraOrbit() != null
+    val hadLookAt = camera.cameraLookAt() != null
+    val (effPos, effEuler) = orbitEffectiveCamera(camera, timeMs)
+    if (targetId == null) {
+        return update(cameraId) { l ->
+            val next = if (hadLookAt) {
+                l.withFreshTransform("tilt", effEuler[0], effEuler[1])
+            } else {
+                l
+            }
+            next.withCameraLookAt(null)
+        }
+    }
+    layer(targetId)?.takeIf { it.id != cameraId } ?: return this
+    val withDepth = if (!depthOrder) withDepthOrder(true) else this
+    return withDepth.update(cameraId) { l ->
+        val base = if (hadOrbit) {
+            l.withFreshTransform("location", effPos[0], effPos[1], effPos[2])
+                .withFreshTransform("rotation", effEuler[2])
+                .withCameraOrbit(null)
+        } else {
+            l
+        }
+        base.withFreshTransform("tilt", 0f, 0f).withCameraLookAt(targetId)
     }
 }

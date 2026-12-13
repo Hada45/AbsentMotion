@@ -349,9 +349,13 @@ class EditorState(
     var spacePanZ by mutableFloatStateOf(0f)
 
     fun resetSpaceView() {
-        spaceYaw = 32f
-        spacePitch = 22f
-        spaceDistance = 1.6f
+        setSpacePreset(32f, 22f, 1.6f)
+    }
+
+    fun setSpacePreset(yaw: Float, pitch: Float, distance: Float = 1.6f) {
+        spaceYaw = yaw
+        spacePitch = pitch
+        spaceDistance = distance
         spacePanX = 0f
         spacePanY = 0f
         spacePanZ = 0f

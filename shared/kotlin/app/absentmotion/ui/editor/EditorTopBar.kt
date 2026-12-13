@@ -97,6 +97,7 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
     val railEffects = place == BarPlace.Layer && LocalRail.current && state.panel == EditorPanel.Effects && layer != null
     val focus = LocalFocusManager.current
     var settingsOpen by remember { mutableStateOf(false) }
+    var mediaSlotsOpen by remember { mutableStateOf(false) }
     var layerMenuOpen by remember { mutableStateOf(false) }
     var parentMenuOpen by remember { mutableStateOf(false) }
     var effectsMenuOpen by remember { mutableStateOf(false) }
@@ -219,7 +220,10 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
             TopButton(ChromeIcons.More, stringResource(R.string.topbar_layer_menu), color, cell.enterFade()) { act { layerMenuOpen = true } }
         }
         Presence(layer != null && !inPanel && layerMenuOpen) { LayerMenu(state) { layerMenuOpen = false } }
-        Presence(settingsOpen) { ProjectSettingsPopup(state) { settingsOpen = false } }
+        Presence(settingsOpen) { ProjectSettingsPopup(state, onMediaSlots = { mediaSlotsOpen = true }) { settingsOpen = false } }
+    }
+    if (mediaSlotsOpen) {
+        MediaSlotsDialog(state) { mediaSlotsOpen = false }
     }
 }
 

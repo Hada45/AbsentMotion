@@ -333,7 +333,7 @@ static void Draw3DCameraFrustums(SkCanvas* canvas, int width, int height, const 
         const float rawHw = (scene.width * 0.5f) * len / std::max(focal, 1.0f);
         const float hw = std::clamp(rawHw, len * 0.18f, len * 1.35f);
         const float hh = hw / std::max(aspect, 0.1f);
-        const SkM44 turn = ((scene.depthOrder || l.camera.orbit.target != 0) ? p.tilt : SkM44()) * SkM44::Rotate({0, 0, 1}, p.rotation * 3.14159265f / 180);
+        const SkM44 turn = ((scene.depthOrder || l.camera.orbit.target != 0 || l.camera.lookAtTarget != 0) ? p.tilt : SkM44()) * SkM44::Rotate({0, 0, 1}, p.rotation * 3.14159265f / 180);
         const SkV3 origin{p.location.fX, p.location.fY, p.z};
         auto at = [&](float x, float y, float z) {
             const SkV4 d = turn.map(x, y, z, 0);
@@ -369,6 +369,22 @@ static void Draw3DCameraFrustums(SkCanvas* canvas, int width, int height, const 
                 if (ProjectPoint3D(eye, lens, toTarget, pivot, &pivotDot) &&
                     pivotDot.fX >= -8.0f && pivotDot.fX <= width + 8.0f && pivotDot.fY >= -8.0f && pivotDot.fY <= height + 8.0f) {
                     batch.addDiamond(pivotDot, std::max(3.0f, 3.5f * px), tetherColor);
+                }
+                drewOrbit = true;
+                break;
+            }
+        }
+        if (!drewOrbit && l.camera.lookAtTarget != 0) {
+            for (const Layer& s : scene.layers) {
+                if (s.id != l.camera.lookAtTarget || &s == &l) continue;
+                const Placement tp = EffectivePlacement(scene.layers, s, timeMs);
+                const SkV3 pivot{tp.location.fX, tp.location.fY, tp.z};
+                const SkColor lookColor = SkColorSetARGB(0xa8, 0xff, 0xc8, 0x5c);
+                AddLine3D(&batch, width, height, eye, lens, toTarget, origin, pivot, std::max(1.2f, 1.4f * px), lookColor);
+                SkPoint pivotDot;
+                if (ProjectPoint3D(eye, lens, toTarget, pivot, &pivotDot) &&
+                    pivotDot.fX >= -8.0f && pivotDot.fX <= width + 8.0f && pivotDot.fY >= -8.0f && pivotDot.fY <= height + 8.0f) {
+                    batch.addDiamond(pivotDot, std::max(3.0f, 3.5f * px), lookColor);
                 }
                 drewOrbit = true;
                 break;

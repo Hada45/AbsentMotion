@@ -70,6 +70,7 @@ import app.absentmotion.editor.map
 import app.absentmotion.model.Pt
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
+import app.absentmotion.model.cameraLookAt
 import app.absentmotion.model.cameraOrbit
 import app.absentmotion.model.isKeyframed
 import app.absentmotion.ui.editor.PanelIcons
@@ -201,6 +202,7 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
     val deep by rememberUpdatedState(depth)
     val canTilt = layer.kind != "camera" || state.scene.depthOrder
     val orbitActive = layer.kind == "camera" && layer.cameraOrbit() != null
+    val lookAtActive = !orbitActive && layer.kind == "camera" && layer.cameraLookAt() != null
     val padNow by rememberUpdatedState(movePad)
     val turnNow by rememberUpdatedState(moveTurn)
     val canTiltNow by rememberUpdatedState(canTilt)
@@ -375,14 +377,20 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
         },
     ) {
         TrackpadCorners()
-        if (orbitActive || localSpace) {
+        if (orbitActive || lookAtActive || localSpace) {
+            val badge = when {
+                orbitActive -> stringResource(R.string.camera_orbit_badge)
+                lookAtActive && localSpace -> "${stringResource(R.string.camera_lookat_badge)} \u2022 ${stringResource(R.string.transform_space_local)}"
+                lookAtActive -> stringResource(R.string.camera_lookat_badge)
+                else -> stringResource(R.string.transform_space_local)
+            }
             Box(
                 Modifier.align(Alignment.BottomStart).padding(start = 28.px, bottom = 18.px)
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
                     .background(Am.Field).padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 Text(
-                    stringResource(if (orbitActive) R.string.camera_orbit_badge else R.string.transform_space_local),
+                    badge,
                     color = Am.Accent,
                     fontSize = 10.sp,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,

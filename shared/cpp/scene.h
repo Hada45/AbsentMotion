@@ -106,6 +106,7 @@ struct Camera {
     Anim focusStrength, focusDepth, focusDistance;
     Anim fogColor, fogNear, fogFar;
     CameraOrbit orbit;
+    int64_t lookAtTarget = 0;
 };
 
 struct LayerEffect {

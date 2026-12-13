@@ -21,6 +21,7 @@ import app.absentmotion.editor.toggleKeyframe
 import app.absentmotion.editor.beatLinks
 import app.absentmotion.audio.gain
 import app.absentmotion.model.PropRef
+import app.absentmotion.model.cameraLookAt
 import app.absentmotion.model.cameraOrbit
 import app.absentmotion.model.contours
 import app.absentmotion.model.ShapeCatalog
@@ -514,6 +515,9 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     }
     var menuOpen by remember { mutableStateOf(false) }
     var orbitOpen by remember(selected.id) { mutableStateOf(false) }
+    var lookAtOpen by remember(selected.id) { mutableStateOf(false) }
+    var curveOpen by remember(selected.id) { mutableStateOf(false) }
+    var batchOpen by remember(selected.id) { mutableStateOf(false) }
     val named = panel != EditorPanel.EditShape && panel != EditorPanel.Camera && panel != EditorPanel.Model && panel != EditorPanel.Light && panel != EditorPanel.Pose && !(move && shown == ROTATE_TAB && turn != null)
     val known = if (!named) null else when {
         moveXyz && moveTurn != null -> movePadKeyTarget(movePad, moveTurn)
@@ -563,6 +567,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
                 close()
             }
             if (selected.kind == "camera") {
+                val lookAtOn = selected.cameraLookAt() != null
                 MenuRow(
                     stringResource(R.string.camera_orbit_title),
                     trailingText = stringResource(if (orbitOn) R.string.camera_orbit_on else R.string.camera_orbit_off),
@@ -572,7 +577,30 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
                     orbitOpen = true
                     close()
                 }
+                MenuRow(
+                    stringResource(R.string.camera_lookat_title),
+                    trailingText = stringResource(if (lookAtOn) R.string.camera_orbit_on else R.string.camera_orbit_off),
+                    trailingTint = if (lookAtOn) Am.Accent else Am.Caption,
+                    divider = true,
+                ) {
+                    lookAtOpen = true
+                    close()
+                }
             }
+        }
+        MenuRow(
+            stringResource(R.string.curve_editor_title),
+            divider = true,
+        ) {
+            curveOpen = true
+            close()
+        }
+        MenuRow(
+            stringResource(R.string.keyframe_batch_title),
+            divider = true,
+        ) {
+            batchOpen = true
+            close()
         }
         if (!desk && shown == ROTATE_TAB && (selected.kind != "camera" || state.scene.depthOrder)) {
             MenuRow(stringResource(R.string.transform_3d_rotation), enabled = !layer.hasTilt() && (turn?.effect ?: -1) < 0, trailing = if (state.settings.rotate3d || turn != null) PanelIcons.Check else null, divider = turn == null) { state.settings.rotate3d = !state.settings.rotate3d; close() }
@@ -581,6 +609,15 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     }
     if (orbitOpen && selected.kind == "camera") {
         app.absentmotion.ui.editor.panels.CameraOrbitDialog(state, selected) { orbitOpen = false }
+    }
+    if (lookAtOpen && selected.kind == "camera") {
+        app.absentmotion.ui.editor.panels.CameraLookAtDialog(state, selected) { lookAtOpen = false }
+    }
+    if (curveOpen) {
+        app.absentmotion.ui.editor.panels.ValueCurveDialog(state, layer, target?.ref) { curveOpen = false }
+    }
+    if (batchOpen) {
+        app.absentmotion.ui.editor.panels.KeyframeBatchDialog(state, layer, target?.ref) { batchOpen = false }
     }
     val buttons: @Composable (Modifier) -> Unit = { cell ->
         FrameButton(PanelIcons.Back, stringResource(R.string.topbar_back), cell.tutorialTarget(if (deskLayout) "back" else null)) { state.stepBack() }
