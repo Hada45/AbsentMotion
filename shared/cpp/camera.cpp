@@ -69,14 +69,11 @@ struct Seen {
 Seen Look(const View& v, const Placement& p) {
     Seen s;
     SkV4 point{p.location.x() - v.eye.x(), p.location.y() - v.eye.y(), p.z - v.eyeZ, 0};
-    if (v.tilt != SkM44()) {
-        const SkVector rotated = SkMatrix::RotateDeg(-v.rotation).mapVector({point.x, point.y});
-        point = v.tilt.map(rotated.x(), rotated.y(), point.z, 0);
-    }
+    if (v.tilt != SkM44()) point = v.tilt.map(point.x, point.y, point.z, 0);
     s.depth = point.z;
     s.visible = s.depth >= kNearest;
     const float k = v.focal / (v.orthographic ? std::max(-v.eyeZ, kNearest) : std::max(s.depth, kNearest));
-    s.location = v.middle + (v.tilt == SkM44() ? SkMatrix::RotateDeg(-v.rotation).mapVector(SkVector{point.x, point.y} * k) : SkVector{point.x * k, point.y * k});
+    s.location = v.middle + SkMatrix::RotateDeg(-v.rotation).mapVector(SkVector{point.x, point.y} * k);
     s.scale = {p.scale.fX * k, p.scale.fY * k};
     s.rotation = p.rotation - v.rotation;
     return s;
@@ -91,7 +88,7 @@ SkM44 Lens(const View& v) {
 SkM44 Space(const View& v, const Placement& p) {
     const float r = 3.14159265f / 180;
     const SkM44 world = SkM44::Translate(p.location.fX, p.location.fY, p.z) * SkM44::Rotate({0, 0, 1}, p.rotation * r) * p.tilt;
-    const SkM44 eye = v.tilt * SkM44::Rotate({0, 0, 1}, -v.rotation * r) * SkM44::Translate(-v.eye.fX, -v.eye.fY, -v.eyeZ);
+    const SkM44 eye = SkM44::Rotate({0, 0, 1}, -v.rotation * r) * v.tilt * SkM44::Translate(-v.eye.fX, -v.eye.fY, -v.eyeZ);
     return Lens(v) * eye * world;
 }
 
@@ -247,7 +244,7 @@ bool CameraFrame(const std::vector<Layer>& layers, const Layer& camera, int widt
     const bool flat = camera.camera.orthographic;
     const float focal = FocalLength(width, height, camera.camera.fov.get(0, camera.localTime(timeMs), kDefaultFov));
     const float reach = (flat ? std::max(-p.z, kNearest) : 1) / focal;
-    const SkM44 turn = SkM44::Rotate({0, 0, 1}, p.rotation * 3.14159265f / 180) * (depthOrder ? p.tilt : SkM44());
+    const SkM44 turn = (depthOrder ? p.tilt : SkM44()) * SkM44::Rotate({0, 0, 1}, p.rotation * 3.14159265f / 180);
     const float w = width * 0.5f * reach, h = height * 0.5f * reach;
     const SkPoint offsets[4] = {{-w, -h}, {w, -h}, {w, h}, {-w, h}};
     bool seen = true;
@@ -276,10 +273,14 @@ bool SeenPlacement(const Layer& l, double timeMs, Placement* out, bool flat) {
         const View v = s.camera ? LayerView(*s.layers, *s.camera, s.width, s.height, timeMs, s.depthOrder) : DefaultView(s.width, s.height);
         if (l.projected && !flat) {
             p.space = Space(v, p);
-            p.turn = v.tilt * SkM44::Rotate({0, 0, 1}, (p.rotation - v.rotation) * 3.14159265f / 180) * p.tilt;
+            const float r = 3.14159265f / 180;
+            p.turn = SkM44::Rotate({0, 0, 1}, -v.rotation * r) * v.tilt * SkM44::Rotate({0, 0, 1}, p.rotation * r) * p.tilt;
         } else {
             const Seen seen = Look(v, p);
-            if (v.tilt != SkM44() && Spatial(l, p, timeMs)) p.turn = v.tilt;
+            if (v.tilt != SkM44() && Spatial(l, p, timeMs)) {
+                const float r = v.rotation * 3.14159265f / 180;
+                p.turn = SkM44::Rotate({0, 0, 1}, -r) * v.tilt * SkM44::Rotate({0, 0, 1}, r);
+            }
             p.location = seen.location;
             p.scale = seen.scale;
             p.rotation = seen.rotation;
@@ -295,7 +296,7 @@ void SeenPieces(const Layer& l, double timeMs, SkPoint center, const SkM44& orie
     if (!s.layers || !s.layer || !s.camera || l.projected || l.kind == "camera") return;
     const View v = LayerView(*s.layers, *s.camera, s.width, s.height, timeMs, s.depthOrder);
     const Placement p = EffectivePlacement(*s.layers, *s.layer, timeMs);
-    const SkM44 turn = v.tilt * SkM44::Rotate({0, 0, 1}, -v.rotation * 3.14159265f / 180);
+    const SkM44 turn = SkM44::Rotate({0, 0, 1}, -v.rotation * 3.14159265f / 180) * v.tilt;
     const SkV4 anchor = turn.map(p.location.fX - v.eye.fX, p.location.fY - v.eye.fY, p.z - v.eyeZ, 0);
     const float k = v.focal / (v.orthographic ? std::max(-v.eyeZ, kNearest) : std::max(anchor.z, kNearest));
     view->unit = 1 / k;

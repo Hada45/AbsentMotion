@@ -54,12 +54,9 @@ private const val EDGE = 1e-4f
 private fun smooth(u: Float): Float = u * u * (3 - 2 * u)
 
 private fun Pose.facing(): FloatArray {
-    val r = Math.toRadians(turn.toDouble())
     val tx = Math.toRadians(tiltX.toDouble())
     val ty = Math.toRadians(tiltY.toDouble())
-    val fx = -cos(tx) * sin(ty)
-    val fy = sin(tx)
-    return floatArrayOf((fx * cos(r) - fy * sin(r)).toFloat(), (fx * sin(r) + fy * cos(r)).toFloat(), (cos(tx) * cos(ty)).toFloat())
+    return floatArrayOf((-cos(tx) * sin(ty)).toFloat(), sin(tx).toFloat(), (cos(tx) * cos(ty)).toFloat())
 }
 
 fun Scene.cameraMoveSpan(id: Long, fromMs: Int, ms: Int): Pair<Int, Int>? {
