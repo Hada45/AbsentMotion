@@ -18,6 +18,8 @@ import app.absentmotion.model.orbitEffectiveCamera
 import app.absentmotion.model.projectMediaSlots
 import app.absentmotion.model.replaceMediaSlot
 import app.absentmotion.model.shiftSelectedKeyframes
+import app.absentmotion.ui.editor.panels.channelSpeedSamples
+import app.absentmotion.ui.editor.panels.withCurveSegmentEasing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -134,5 +136,25 @@ class OpenMotionFeaturesTest {
         assertEquals("content://old/b.png", afterSlots[1].uri)
         assertNull(updated.media("content://old/a.png"))
         assertNotNull(updated.media("content://new/replaced.png"))
+    }
+
+    @Test
+    fun dockedValueCurveUpdatesSegmentBezierAndSpeedSamples() {
+        val base = shapeLayer(end = 2000)
+            .withTransform("location", 0f, 0f, 0f)
+            .at(0, 30)
+            .withKeyframeToggled(PropRef.LocationX, "0.000000")
+            .at(1000, 30)
+            .withLocationAxis(0, 400f)
+            .at(2000, 30)
+            .withLocationAxis(0, 400f)
+
+        val bezier = Easing("cubicBezier", listOf(0.8f, 0f, 0.2f, 1f))
+        val curved = base.withCurveSegmentEasing(PropRef.LocationX, 1, bezier)
+        assertEquals(bezier.toString(), curved.element(PropRef.LocationX)!!.children.filter { it.name == "kf" }[1]["e"])
+
+        val speeds = curved.channelSpeedSamples(PropRef.LocationX, 41)
+        assertEquals(41, speeds.size)
+        assertTrue(speeds[10] > speeds[35])
     }
 }

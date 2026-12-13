@@ -516,7 +516,6 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     var menuOpen by remember { mutableStateOf(false) }
     var orbitOpen by remember(selected.id) { mutableStateOf(false) }
     var lookAtOpen by remember(selected.id) { mutableStateOf(false) }
-    var curveOpen by remember(selected.id) { mutableStateOf(false) }
     var batchOpen by remember(selected.id) { mutableStateOf(false) }
     val named = panel != EditorPanel.EditShape && panel != EditorPanel.Camera && panel != EditorPanel.Model && panel != EditorPanel.Light && panel != EditorPanel.Pose && !(move && shown == ROTATE_TAB && turn != null)
     val known = if (!named) null else when {
@@ -530,12 +529,16 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         panel == EditorPanel.SpriteController -> KeyTarget(app.absentmotion.model.SpriteStateRef, "0")
         else -> null
     }
-    if (named) SideEffect { if (state.keyTarget != known) state.keyTarget = known }
+    if (named && !state.valueCurveOpen) SideEffect { if (state.keyTarget != known) state.keyTarget = known }
     if (state.easingOpen && !LocalRail.current) {
         EasingPanel(state, modifier)
         return
     }
     val target = if (named) known else state.keyTarget
+    if (state.valueCurveOpen && !LocalRail.current) {
+        app.absentmotion.ui.editor.panels.ValueCurvePanel(state, layer, state.keyTarget?.ref ?: target?.ref, modifier)
+        return
+    }
     val menuTab = if (moveXyz && movePad.group == MovePadGroup.Rotation) {
         if ((moveTurn?.effect ?: -1) >= 0 || movePad.z) ROTATE_TAB else TILT_TAB
     } else shown
@@ -592,7 +595,8 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
             stringResource(R.string.curve_editor_title),
             divider = true,
         ) {
-            curveOpen = true
+            state.easingOpen = false
+            state.valueCurveOpen = true
             close()
         }
         MenuRow(
@@ -612,9 +616,6 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     }
     if (lookAtOpen && selected.kind == "camera") {
         app.absentmotion.ui.editor.panels.CameraLookAtDialog(state, selected) { lookAtOpen = false }
-    }
-    if (curveOpen) {
-        app.absentmotion.ui.editor.panels.ValueCurveDialog(state, layer, target?.ref) { curveOpen = false }
     }
     if (batchOpen) {
         app.absentmotion.ui.editor.panels.KeyframeBatchDialog(state, layer, target?.ref) { batchOpen = false }

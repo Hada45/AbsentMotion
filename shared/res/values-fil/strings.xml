@@ -3563,4 +3563,7 @@
     <string name="media_slots_empty">This project has no replaceable media clips.</string>
     <string name="media_slots_clips">%1$d clips</string>
     <string name="media_slots_replace">Replace</string>
+    <string name="curve_mode_value">VALUE</string>
+    <string name="curve_mode_speed">SPEED</string>
+    <string name="curve_open_easing">Easing</string>
 </resources>

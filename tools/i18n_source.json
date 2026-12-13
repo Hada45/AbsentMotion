@@ -7614,5 +7614,8 @@
   "media_slots_subtitle": "Replace one media slot to update every clip referencing it while keeping timing, effects, and keyframes.",
   "media_slots_empty": "This project has no replaceable media clips.",
   "media_slots_clips": "%1$d clips",
-  "media_slots_replace": "Replace"
+  "media_slots_replace": "Replace",
+  "curve_mode_value": "VALUE",
+  "curve_mode_speed": "SPEED",
+  "curve_open_easing": "Easing"
 }
