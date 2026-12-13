@@ -21,6 +21,7 @@ import app.absentmotion.editor.toggleKeyframe
 import app.absentmotion.editor.beatLinks
 import app.absentmotion.audio.gain
 import app.absentmotion.model.PropRef
+import app.absentmotion.model.cameraOrbit
 import app.absentmotion.model.contours
 import app.absentmotion.model.ShapeCatalog
 import app.absentmotion.model.isShapeTemplate
@@ -512,6 +513,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         SideEffect { movePad = MovePadState(MovePadGroup.Rotation, false, false, true) }
     }
     var menuOpen by remember { mutableStateOf(false) }
+    var orbitOpen by remember(selected.id) { mutableStateOf(false) }
     val named = panel != EditorPanel.EditShape && panel != EditorPanel.Camera && panel != EditorPanel.Model && panel != EditorPanel.Light && panel != EditorPanel.Pose && !(move && shown == ROTATE_TAB && turn != null)
     val known = if (!named) null else when {
         moveXyz && moveTurn != null -> movePadKeyTarget(movePad, moveTurn)
@@ -543,11 +545,35 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
                 if (next && shown == PIVOT_TAB) state.transformTab = 0
                 close()
             }
+            MenuRow(
+                stringResource(R.string.transform_reference_space),
+                trailingText = stringResource(if (state.settings.moveLocalSpace) R.string.transform_space_local else R.string.transform_space_world),
+                trailingTint = if (state.settings.moveLocalSpace) Am.Accent else Am.Caption,
+                divider = true,
+            ) {
+                state.settings.moveLocalSpace = !state.settings.moveLocalSpace
+                close()
+            }
+            if (selected.kind == "camera") {
+                val orbitOn = selected.cameraOrbit() != null
+                MenuRow(
+                    stringResource(R.string.camera_orbit_title),
+                    trailingText = stringResource(if (orbitOn) R.string.camera_orbit_on else R.string.camera_orbit_off),
+                    trailingTint = if (orbitOn) Am.Accent else Am.Caption,
+                    divider = true,
+                ) {
+                    orbitOpen = true
+                    close()
+                }
+            }
         }
         if (!desk && shown == ROTATE_TAB && (selected.kind != "camera" || state.scene.depthOrder)) {
             MenuRow(stringResource(R.string.transform_3d_rotation), enabled = !layer.hasTilt() && (turn?.effect ?: -1) < 0, trailing = if (state.settings.rotate3d || turn != null) PanelIcons.Check else null, divider = turn == null) { state.settings.rotate3d = !state.settings.rotate3d; close() }
             if (turn != null) MenuRow(stringResource(R.string.transform_free_rotate), trailing = if (state.settings.rotateFree) PanelIcons.Check else null, divider = true) { state.settings.rotateFree = !state.settings.rotateFree; close() }
         }
+    }
+    if (orbitOpen && selected.kind == "camera") {
+        app.absentmotion.ui.editor.panels.CameraOrbitDialog(state, selected) { orbitOpen = false }
     }
     val buttons: @Composable (Modifier) -> Unit = { cell ->
         FrameButton(PanelIcons.Back, stringResource(R.string.topbar_back), cell.tutorialTarget(if (deskLayout) "back" else null)) { state.stepBack() }
@@ -580,7 +606,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     val pad: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         if (panel == EditorPanel.BorderShadow && !LocalRail.current) BorderShadowTabs(Modifier.align(if (deskLayout) Alignment.TopEnd else Alignment.CenterEnd).width(168.px).then(if (deskLayout) Modifier.height(PanelHeight) else Modifier.fillMaxHeight()).background(Am.Panel))
         when (panel) {
-            EditorPanel.MoveTransform -> Swap(shown, Modifier.fillMaxSize().tutorialTarget("pad"), rise = 0.dp) { MoveTransformPanel(state, layer, shown, turn, Modifier.fillMaxSize(), if (canPivot) { { state.transformTab = if (shown == PIVOT_TAB) 0 else PIVOT_TAB } } else null, moveTurn, movePad) { movePad = it } }
+            EditorPanel.MoveTransform -> Swap(shown, Modifier.fillMaxSize().tutorialTarget("pad"), rise = 0.dp) { MoveTransformPanel(state, layer, shown, turn, Modifier.fillMaxSize(), if (canPivot) { { state.transformTab = if (shown == PIVOT_TAB) 0 else PIVOT_TAB } } else null, moveTurn, movePad, { movePad = it }, state.settings.moveLocalSpace) }
             EditorPanel.ColorFill -> ColorFillPanel(state, layer, fillMedia, { fillMedia = it }, Modifier.fillMaxSize())
             EditorPanel.EditShape -> EditShapePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Speed -> SpeedPanel(state, layer, Modifier.fillMaxSize())

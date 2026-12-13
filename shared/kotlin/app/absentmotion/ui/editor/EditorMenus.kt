@@ -180,6 +180,8 @@ internal fun MenuRow(
     icon: ImageVector? = null,
     subText: String? = null,
     trailing: ImageVector? = null,
+    trailingText: String? = null,
+    trailingTint: Color = Am.Accent,
     divider: Boolean = false,
     busy: Boolean = false,
     onClick: () -> Unit = {},
@@ -195,6 +197,7 @@ internal fun MenuRow(
                 Text(text, color = Am.OnDark, fontSize = if (deskLayout) 14.sp else 15.sp, lineHeight = if (subText == null) 20.sp else 19.5.sp, maxLines = 1)
                 if (subText != null) Text(subText, color = Am.OnDark, fontSize = deskSp(10f), lineHeight = 20.5.sp, maxLines = 1)
             }
+            if (trailingText != null) Text(trailingText, color = trailingTint, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(end = if (trailing != null) 4.dp else 14.dp))
             if (trailing != null) Icon(trailing, null, Modifier.padding(end = 7.dp).size(24.dp), tint = Am.OnDark)
             if (busy) CircularProgressIndicator(Modifier.padding(end = 14.dp).size(18.dp), color = Am.Accent, strokeWidth = 2.dp)
         }

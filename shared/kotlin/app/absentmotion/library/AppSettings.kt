@@ -48,6 +48,7 @@ class AppSettings(private val context: Context) {
     private var rotate3dState by mutableStateOf(prefs.getBoolean("rotate3d", false))
     private var rotateFreeState by mutableStateOf(prefs.getBoolean("rotateFree", false))
     private var moveXyzRotationState by mutableStateOf(prefs.getBoolean("moveXyzRotation", false))
+    private var moveLocalSpaceState by mutableStateOf(prefs.getBoolean("moveLocalSpace", false))
     private var graphicsChoiceState by mutableStateOf(
         prefs.getString("graphicsBackend", null)?.let { saved -> GraphicsChoice.entries.firstOrNull { it.pref == saved } }
             ?: if (prefs.getBoolean("graphicsOpenGl", false)) GraphicsChoice.OpenGl else GraphicsChoice.Auto,
@@ -187,6 +188,10 @@ class AppSettings(private val context: Context) {
     var moveXyzRotation: Boolean
         get() = moveXyzRotationState
         set(value) { moveXyzRotationState = value; prefs.edit().putBoolean("moveXyzRotation", value).apply() }
+
+    var moveLocalSpace: Boolean
+        get() = moveLocalSpaceState
+        set(value) { moveLocalSpaceState = value; prefs.edit().putBoolean("moveLocalSpace", value).apply() }
 
     var graphicsChoice: GraphicsChoice
         get() = graphicsChoiceState

@@ -297,6 +297,19 @@ const Layer* PathSource(const std::vector<Layer>& siblings, const Layer& l) {
     return nullptr;
 }
 
+SkV3 EffectiveEuler(const std::vector<Layer>& siblings, const Layer& l, double timeMs, int depth) {
+    const float t = l.localTime(timeMs);
+    SkV3 e = {l.tilt.get(0, t, 0), l.tilt.get(1, t, 0), l.rotation.get(0, t, 0)};
+    if (depth >= kMaxParentDepth || l.parent == 0) return e;
+    for (const Layer& s : siblings) {
+        if (s.id == l.parent && &s != &l) {
+            const SkV3 p = EffectiveEuler(siblings, s, timeMs, depth + 1);
+            return {e.x + p.x, e.y + p.y, e.z + p.z};
+        }
+    }
+    return e;
+}
+
 Placement Effective(const std::vector<Layer>& siblings, const Layer& l, double timeMs, int depth, bool followPath = true) {
     Placement own = Own(l, timeMs);
     if (depth >= kMaxParentDepth) return own;
@@ -319,6 +332,30 @@ Placement Effective(const std::vector<Layer>& siblings, const Layer& l, double t
         own.rotation += followRotation;
         own.z = p.z + offset.z;
         ParentRoll(l, timeMs, &own);
+    }
+    if (l.kind == "camera" && l.camera.orbit.target != 0 && depth < kMaxParentDepth) {
+        const CameraOrbit& orb = l.camera.orbit;
+        for (const Layer& s : siblings) {
+            if (s.id != orb.target || &s == &l) continue;
+            const Placement tp = Effective(siblings, s, timeMs, depth + 1);
+            const SkV3 te = EffectiveEuler(siblings, s, timeMs, depth + 1);
+            const float dpx = orb.px ? (tp.location.fX - orb.anchorPos[0]) : 0.0f;
+            const float dpy = orb.py ? (tp.location.fY - orb.anchorPos[1]) : 0.0f;
+            const float dpz = orb.pz ? (tp.z - orb.anchorPos[2]) : 0.0f;
+            const float drx = orb.rx ? (te.x - orb.anchorRot[0]) : 0.0f;
+            const float dry = orb.ry ? (te.y - orb.anchorRot[1]) : 0.0f;
+            const float drz = orb.rz ? (te.z - orb.anchorRot[2]) : 0.0f;
+            const SkM44 orbitRot = SkM44::Rotate({0, 1, 0}, -dry * kRadians) *
+                                   SkM44::Rotate({1, 0, 0}, -drx * kRadians) *
+                                   SkM44::Rotate({0, 0, 1}, drz * kRadians);
+            const SkV4 off = orbitRot.map(own.location.fX - orb.anchorPos[0],
+                                          own.location.fY - orb.anchorPos[1],
+                                          own.z - orb.anchorPos[2], 0.0f);
+            own.location = {orb.anchorPos[0] + dpx + off.x, orb.anchorPos[1] + dpy + off.y};
+            own.z = orb.anchorPos[2] + dpz + off.z;
+            if (drx != 0 || dry != 0 || drz != 0) own.tilt = orbitRot * own.tilt;
+            break;
+        }
     }
     if (!followPath || !FollowsPath(l)) return own;
     const Layer* source = PathSource(siblings, l);

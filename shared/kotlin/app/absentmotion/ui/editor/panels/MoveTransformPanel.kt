@@ -138,10 +138,11 @@ internal fun MoveTransformPanel(
     moveTurn: Turn? = null,
     movePad: MovePadState = MovePadState(),
     onMovePad: (MovePadState) -> Unit = {},
+    localSpace: Boolean = false,
 ) {
     Box(modifier) {
         when (tab) {
-            0 -> PositionTab(state, layer, onFlip, moveTurn, movePad, onMovePad)
+            0 -> PositionTab(state, layer, onFlip, moveTurn, movePad, onMovePad, localSpace)
             1 -> when {
                 turn == null -> RotationTab(state, layer)
                 deskLayout || state.settings.rotateFree -> TurnTab(state, layer, turn)
@@ -156,7 +157,7 @@ internal fun MoveTransformPanel(
 }
 
 @Composable
-private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?, moveTurn: Turn? = null, movePad: MovePadState = MovePadState(), onMovePad: (MovePadState) -> Unit = {}) {
+private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?, moveTurn: Turn? = null, movePad: MovePadState = MovePadState(), onMovePad: (MovePadState) -> Unit = {}, localSpace: Boolean = false) {
     val at = layer.location
     var depth by remember(layer.id) { mutableStateOf(false) }
     val deep by rememberUpdatedState(depth)
@@ -164,6 +165,7 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
     val padNow by rememberUpdatedState(movePad)
     val turnNow by rememberUpdatedState(moveTurn)
     val canTiltNow by rememberUpdatedState(canTilt)
+    val localNow by rememberUpdatedState(localSpace)
     fun openKeypad(active: Int) {
         val fields = listOf(KeypadField("X", at[0]), KeypadField("Y", at[1]), KeypadField("Z", at[2]))
         state.keypad = KeypadRequest(fields, active) { v -> state.editSelected { it.withTransform("location", v[0], v[1], v[2]) } }
@@ -206,6 +208,8 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
             var axes = SnapAxis(emptyList()) to SnapAxis(emptyList())
             var origin = now.location
             var rotOrigin = FloatArray(3)
+            var startTilt = FloatArray(2)
+            var startRotZ = 0f
             var travel = Offset.Zero
             var shown = Offset.Zero
             var scale = 1f
@@ -215,9 +219,12 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
                     scale = 0f
                     origin = now.location
                     rotOrigin = turnNow?.values(now) ?: FloatArray(3)
+                    startTilt = now.tilt
+                    startRotZ = now.transform("rotation", 0f)[0]
                     travel = Offset.Zero
                     shown = Offset.Zero
-                    val posXY = if (turnNow == null) !deep else (padNow.group == MovePadGroup.Position && (padNow.x || padNow.y))
+                    val rotated = startRotZ != 0f || (canTiltNow && (startTilt[0] != 0f || startTilt[1] != 0f))
+                    val posXY = (if (turnNow == null) !deep else (padNow.group == MovePadGroup.Position && (padNow.x || padNow.y))) && !(localNow && rotated)
                     axes = if (state.playing || !posXY) SnapAxis(emptyList()) to SnapAxis(emptyList()) else start()
                     state.snapGuides = if (state.playing || !posXY) emptyList() else {
                         val useX = turnNow == null || padNow.x
@@ -239,7 +246,21 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
                 }
                 if (if (activeTurn == null) deep else padNow.z) {
                     travel += drag / density * scale
-                    state.editSelected(key = "move-z") { l -> l.withTransform("location", origin[0], origin[1], origin[2] - travel.y) }
+                    val dz = -travel.y
+                    if (localNow) {
+                        val step3 = app.absentmotion.model.localMoveStep(
+                            now.kind == "camera",
+                            if (canTiltNow) startTilt[0] else 0f,
+                            if (canTiltNow) startTilt[1] else 0f,
+                            startRotZ,
+                            0f,
+                            0f,
+                            dz,
+                        )
+                        state.editSelected(key = "move-z") { l -> l.withTransform("location", origin[0] + step3[0], origin[1] + step3[1], origin[2] + step3[2]) }
+                    } else {
+                        state.editSelected(key = "move-z") { l -> l.withTransform("location", origin[0], origin[1], origin[2] + dz) }
+                    }
                     return@detectDragGestures
                 }
                 val useX = activeTurn == null || padNow.x
@@ -247,6 +268,21 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
                 travel += drag / density * scale
                 val dx = if (useX) travel.x else 0f
                 val dy = if (useY) travel.y else 0f
+                val rotated = startRotZ != 0f || (canTiltNow && (startTilt[0] != 0f || startTilt[1] != 0f))
+                if (localNow && rotated) {
+                    val step3 = app.absentmotion.model.localMoveStep(
+                        now.kind == "camera",
+                        if (canTiltNow) startTilt[0] else 0f,
+                        if (canTiltNow) startTilt[1] else 0f,
+                        startRotZ,
+                        dx,
+                        dy,
+                        0f,
+                    )
+                    state.snapGuides = emptyList()
+                    state.editSelected(key = "move") { l -> l.withTransform("location", origin[0] + step3[0], origin[1] + step3[1], origin[2] + step3[2]) }
+                    return@detectDragGestures
+                }
                 val snapped = if (state.playing) Offset(dx, dy) else Offset(if (useX) axes.first.map(dx) else 0f, if (useY) axes.second.map(dy) else 0f)
                 val step = snapped - shown
                 shown = snapped
@@ -266,6 +302,15 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
         },
     ) {
         TrackpadCorners()
+        if (localSpace) {
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(start = 28.px, bottom = 18.px)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    .background(Am.Field).padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(stringResource(R.string.transform_space_local), color = Am.Accent, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
+        }
         val hintBox = (if (deskLayout) Modifier.fillMaxWidth().height(app.absentmotion.ui.editor.PanelHeight) else Modifier.matchParentSize())
             .then(if (moveTurn != null) Modifier.padding(top = 200.px) else Modifier)
         Box(hintBox, Alignment.Center) {
