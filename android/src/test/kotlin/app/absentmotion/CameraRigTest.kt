@@ -156,17 +156,16 @@ class CameraRigTest {
 
     @Test
     fun depthOrbitOfATurnedCameraKeepsLookingAtTheSamePoint() {
-        fun facing(turn: Float, tiltX: Float, tiltY: Float): List<Double> {
-            val r = Math.toRadians(turn.toDouble()); val tx = Math.toRadians(tiltX.toDouble()); val ty = Math.toRadians(tiltY.toDouble())
-            val fx = -kotlin.math.cos(tx) * kotlin.math.sin(ty); val fy = kotlin.math.sin(tx)
-            return listOf(fx * kotlin.math.cos(r) - fy * kotlin.math.sin(r), fx * kotlin.math.sin(r) + fy * kotlin.math.cos(r), kotlin.math.cos(tx) * kotlin.math.cos(ty))
+        fun facing(tiltX: Float, tiltY: Float): List<Double> {
+            val tx = Math.toRadians(tiltX.toDouble()); val ty = Math.toRadians(tiltY.toDouble())
+            return listOf(-kotlin.math.cos(tx) * kotlin.math.sin(ty), kotlin.math.sin(tx), kotlin.math.cos(tx) * kotlin.math.cos(ty))
         }
         val start = scene(camera(2)).withDepthOrder(true).update(2) { it.withTransform("rotation", 90f).withTransform("tilt", 10f, 0f) }
         val orbit = start.withCameraMove(2, CameraMove.Orbit, 0, 2000).cam(2)
         val positions = orbit.keys(PropRef.Location).map { values(it.v) }
         val tilts = orbit.keys(PropRef.Tilt).map { values(it.v) }
         assertEquals(positions.size, tilts.size)
-        val looks = positions.indices.map { i -> val f = facing(90f, tilts[i][0], tilts[i][1]); List(3) { positions[i][it] + distance * f[it] } }
+        val looks = positions.indices.map { i -> val f = facing(tilts[i][0], tilts[i][1]); List(3) { positions[i][it] + distance * f[it] } }
         for (look in looks) for (axis in 0..2) assertEquals(looks[0][axis], look[axis], 0.05)
         assertTrue(tilts.any { kotlin.math.abs(it[1]) > 1f })
     }
