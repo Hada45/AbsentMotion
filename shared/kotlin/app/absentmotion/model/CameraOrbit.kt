@@ -68,8 +68,14 @@ private fun cartesianToOrbit(camPos: FloatArray, targetPos: FloatArray): FloatAr
     return floatArrayOf(az, el, dist)
 }
 
-private fun Layer.withFreshTransform(name: String, vararg values: Float): Layer =
-    withElement(PropRef(PropRef.Kind.Transform, name), XmlNode(name, linkedMapOf("value" to formatFloats(values))))
+private fun Layer.withFreshTransform(name: String, vararg values: Float): Layer {
+    val cleared = when (name) {
+        "location" -> PropRef.LocationAxes.fold(this) { acc, r -> acc.removeTransform(r.name) }
+        "tilt" -> PropRef.TiltAxes.fold(this) { acc, r -> acc.removeTransform(r.name) }
+        else -> this
+    }
+    return cleared.withElement(PropRef(PropRef.Kind.Transform, name), XmlNode(name, linkedMapOf("value" to formatFloats(values))))
+}
 
 fun Layer.cameraOrbit(): CameraOrbitConfig? {
     val child = node.child("orbit") ?: return null
@@ -195,7 +201,8 @@ fun Scene.applyCameraOrbit(
     return withDepth.update(cameraId) { l ->
         val unparented = l.copy(node = l.node.with("parent", null))
         val keepKeys = existing != null && existing.targetId == targetId &&
-            unparented.element(PropRef(PropRef.Kind.Transform, "location"))?.isKeyframed == true
+            (unparented.element(PropRef.Location)?.isKeyframed == true ||
+                PropRef.LocationAxes.any { unparented.element(it)?.isKeyframed == true })
         val prepared = if (keepKeys) {
             unparented
         } else {

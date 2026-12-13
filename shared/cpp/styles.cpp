@@ -255,12 +255,12 @@ thread_local const Frozen* gFrozen = nullptr;
 Placement OwnAt(const Layer& l, double timeMs) {
     if (Placement seen; SeenPlacement(l, timeMs, &seen)) return seen;
     const float t = l.localTime(timeMs);
-    Placement p{{l.location.get(0, t, 0), l.location.get(1, t, 0)},
+    Placement p{{l.locationAxis(0, t), l.locationAxis(1, t)},
                 {l.pivot.get(0, t, 0), l.pivot.get(1, t, 0)},
                 {l.scale.get(0, t, 1), l.scale.get(1, t, 1)},
                 l.rotation.get(0, t, 0),
-                l.location.get(2, t, 0)};
-    const float tx = l.tilt.get(0, t, 0), ty = l.tilt.get(1, t, 0);
+                l.locationAxis(2, t)};
+    const float tx = l.tiltAxis(0, t), ty = l.tiltAxis(1, t);
     if (tx != 0 || ty != 0) p.tilt = SkM44::Rotate({0, 1, 0}, -ty * kRadians) * SkM44::Rotate({1, 0, 0}, -tx * kRadians);
     ApplyMotion(l, timeMs, &p);
     return p;
@@ -299,7 +299,7 @@ const Layer* PathSource(const std::vector<Layer>& siblings, const Layer& l) {
 
 SkV3 EffectiveEuler(const std::vector<Layer>& siblings, const Layer& l, double timeMs, int depth) {
     const float t = l.localTime(timeMs);
-    SkV3 e = {l.tilt.get(0, t, 0), l.tilt.get(1, t, 0), l.rotation.get(0, t, 0)};
+    SkV3 e = {l.tiltAxis(0, t), l.tiltAxis(1, t), l.rotation.get(0, t, 0)};
     if (depth >= kMaxParentDepth || l.parent == 0) return e;
     for (const Layer& s : siblings) {
         if (s.id == l.parent && &s != &l) {
@@ -354,8 +354,8 @@ Placement Effective(const std::vector<Layer>& siblings, const Layer& l, double t
             own.location = {tx + dist * ce * sinf(azRad), ty - dist * sinf(elRad)};
             own.z = tz - dist * ce * cosf(azRad);
             const float t = l.localTime(timeMs);
-            const float finalTx = el + l.tilt.get(0, t, 0.0f);
-            const float finalTy = az + l.tilt.get(1, t, 0.0f);
+            const float finalTx = el + l.tiltAxis(0, t);
+            const float finalTy = az + l.tiltAxis(1, t);
             own.tilt = SkM44::Rotate({0, 1, 0}, -finalTy * kRadians) * SkM44::Rotate({1, 0, 0}, -finalTx * kRadians);
             own.rotation = own.rotation + drz;
             break;
