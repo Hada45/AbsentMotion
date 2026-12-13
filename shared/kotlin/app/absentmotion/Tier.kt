@@ -23,6 +23,7 @@ internal fun <T> stateReadableFromOpenSnapshots(value: T) = globalState { mutabl
 object Tier {
     val compatible: Boolean = BuildConfig.COMPATIBLE
     var openGl by stateReadableFromOpenSnapshots(false)
+    var backendName by stateReadableFromOpenSnapshots("")
 
     fun has(feature: Feature): Boolean = (!compatible && !openGl) || feature.inCompatible
 

@@ -155,6 +155,8 @@
     <string name="settings_graphics">Графіка</string>
     <string name="settings_graphics_auto">Автоматично</string>
     <string name="settings_graphics_opengl">OpenGL</string>
+    <string name="settings_graphics_vulkan_ganesh">Vulkan (Ganesh)</string>
+    <string name="settings_graphics_vulkan_graphite">Vulkan (Graphite)</string>
     <string name="settings_graphics_note">Зараз використовується %1$s.</string>
     <string name="settings_graphics_hint">Виберіть OpenGL, якщо попередній перегляд або експорт на цьому телефоні виглядає неправильно.</string>
     <string name="settings_media">Медіарушій</string>

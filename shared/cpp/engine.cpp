@@ -468,6 +468,15 @@ bool EngineImpl::initVulkan(std::string* error) {
     vkEnumerateDeviceExtensionProperties(fPhysicalDevice, nullptr, &n, nullptr);
     std::vector<VkExtensionProperties> deviceProps(n);
     vkEnumerateDeviceExtensionProperties(fPhysicalDevice, nullptr, &n, deviceProps.data());
+    const bool glitchyAdreno = props.vendorID == 0x5143 && strstr(props.deviceName, "Adreno") &&
+                               strstr(props.deviceName, "735") && !strstr(props.deviceName, "7350");
+    if (glitchyAdreno) {
+        deviceProps.erase(std::remove_if(deviceProps.begin(), deviceProps.end(), [](const VkExtensionProperties& p) {
+            return !strcmp(p.extensionName, "VK_EXT_multisampled_render_to_single_sampled") ||
+                   !strcmp(p.extensionName, "VK_EXT_load_store_op_none") ||
+                   !strcmp(p.extensionName, "VK_EXT_blend_operation_advanced");
+        }), deviceProps.end());
+    }
     std::vector<const char*> deviceExts;
     auto want = [&](const char* name) {
         for (const auto& p : deviceProps) {

@@ -98,6 +98,7 @@ import app.absentmotion.media.VideoProxies
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import app.absentmotion.library.AppSettings
+import app.absentmotion.library.GraphicsChoice
 import app.absentmotion.library.PreviewQuality
 import app.absentmotion.ui.theme.Accents
 import app.absentmotion.ui.theme.Am
@@ -404,12 +405,21 @@ internal fun PlaybackAdvancedRows(settings: AppSettings) {
         color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
     Divider(10.dp)
     if (app.absentmotion.platform.PlatformFeatures.graphicsChoice) {
-        val now = stringResource(R.string.settings_graphics_note, if (app.absentmotion.Tier.openGl) "OpenGL" else "Vulkan")
+        val active = app.absentmotion.Tier.backendName.ifEmpty { if (app.absentmotion.Tier.openGl) "OpenGL" else "Vulkan" }
+        val now = stringResource(R.string.settings_graphics_note, active)
+        val options = listOf(
+            GraphicsChoice.Auto to R.string.settings_graphics_auto,
+            GraphicsChoice.VulkanGanesh to R.string.settings_graphics_vulkan_ganesh,
+            GraphicsChoice.VulkanGraphite to R.string.settings_graphics_vulkan_graphite,
+            GraphicsChoice.OpenGl to R.string.settings_graphics_opengl,
+        )
         ChoicesBlock(R.string.settings_graphics, note = {
             Text(if (settings.openGl) now else now + " " + stringResource(R.string.settings_graphics_hint), Modifier.padding(horizontal = 10.dp),
                 color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
         }) {
-            Choices(listOf(R.string.settings_graphics_auto, R.string.settings_graphics_opengl), if (settings.openGl) 1 else 0) { settings.openGl = it == 1 }
+            Column(Modifier.selectableGroup()) {
+                for ((choice, label) in options) OptionRow(stringResource(label), settings.graphicsChoice == choice) { settings.graphicsChoice = choice }
+            }
         }
         Divider(10.dp)
     }

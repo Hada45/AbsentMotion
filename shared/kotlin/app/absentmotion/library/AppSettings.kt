@@ -16,6 +16,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+enum class GraphicsChoice(val pref: String) {
+    Auto("auto"),
+    VulkanGanesh("ganesh"),
+    VulkanGraphite("graphite"),
+    OpenGl("opengl"),
+}
+
 class AppSettings(private val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val demoModeShown = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -41,7 +48,10 @@ class AppSettings(private val context: Context) {
     private var rotate3dState by mutableStateOf(prefs.getBoolean("rotate3d", false))
     private var rotateFreeState by mutableStateOf(prefs.getBoolean("rotateFree", false))
     private var moveXyzRotationState by mutableStateOf(prefs.getBoolean("moveXyzRotation", false))
-    private var openGlState by mutableStateOf(prefs.getBoolean("graphicsOpenGl", false))
+    private var graphicsChoiceState by mutableStateOf(
+        prefs.getString("graphicsBackend", null)?.let { saved -> GraphicsChoice.entries.firstOrNull { it.pref == saved } }
+            ?: if (prefs.getBoolean("graphicsOpenGl", false)) GraphicsChoice.OpenGl else GraphicsChoice.Auto,
+    )
     private var ffampState by mutableStateOf(app.absentmotion.media.ffampChosen(prefs))
 
     private var themeState by mutableStateOf(Themes.firstChoice(prefs.getString("theme", null), prefs.getInt("onboarding", 0), prefs.getBoolean("lookChosen", false)))
@@ -178,9 +188,16 @@ class AppSettings(private val context: Context) {
         get() = moveXyzRotationState
         set(value) { moveXyzRotationState = value; prefs.edit().putBoolean("moveXyzRotation", value).apply() }
 
+    var graphicsChoice: GraphicsChoice
+        get() = graphicsChoiceState
+        set(value) {
+            graphicsChoiceState = value
+            prefs.edit().putString("graphicsBackend", value.pref).putBoolean("graphicsOpenGl", value == GraphicsChoice.OpenGl).apply()
+        }
+
     var openGl: Boolean
-        get() = openGlState
-        set(value) { openGlState = value; prefs.edit().putBoolean("graphicsOpenGl", value).apply() }
+        get() = graphicsChoiceState == GraphicsChoice.OpenGl
+        set(value) { graphicsChoice = if (value) GraphicsChoice.OpenGl else GraphicsChoice.Auto }
 
     var ffamp: Boolean
         get() = ffampState

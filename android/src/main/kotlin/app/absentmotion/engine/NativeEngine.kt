@@ -95,6 +95,12 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
 
     val displayTiming: Boolean get() = org.json.JSONObject(info).optBoolean("displayTiming")
     val openGl: Boolean get() = org.json.JSONObject(info).optString("backend") == "gl"
+    val backendLabel: String get() = when (org.json.JSONObject(info).optString("backend")) {
+        "gl" -> "OpenGL"
+        "ganesh" -> "Vulkan (Ganesh)"
+        "graphite" -> "Vulkan (Graphite)"
+        else -> "Vulkan"
+    }
 
     fun layerQuad(layerId: Long, timeMs: Double): FloatArray? = nativeLayerQuad(handle, layerId, timeMs)
 

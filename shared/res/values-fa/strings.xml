@@ -155,6 +155,8 @@
     <string name="settings_graphics">گرافیک</string>
     <string name="settings_graphics_auto">خودکار</string>
     <string name="settings_graphics_opengl">OpenGL</string>
+    <string name="settings_graphics_vulkan_ganesh">Vulkan (Ganesh)</string>
+    <string name="settings_graphics_vulkan_graphite">Vulkan (Graphite)</string>
     <string name="settings_graphics_note">اکنون از %1$s استفاده می‌شود.</string>
     <string name="settings_graphics_hint">اگر پیش‌نمایش یا خروجی‌ها در این گوشی درست به نظر نمی‌رسند، OpenGL را انتخاب کنید.</string>
     <string name="settings_media">موتور رسانه</string>

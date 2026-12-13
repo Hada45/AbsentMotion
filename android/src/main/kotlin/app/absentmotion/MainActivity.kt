@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
     internal lateinit var store: ProjectStore
     internal lateinit var settings: AppSettings
     private lateinit var templates: TemplateStore
-    internal val engine by lazy { EngineThread(background = Am.PreviewBg.toArgb(), context = applicationContext) { settings.openGl } }
+    internal val engine by lazy { EngineThread(background = Am.PreviewBg.toArgb(), context = applicationContext, graphicsChoice = { settings.graphicsChoice }) }
     private val addedEffects by lazy { AddedEffectImport(applicationContext) { engine } }
     private var addedEffectsOnHome by mutableStateOf(false)
     internal var editor by mutableStateOf<EditorState?>(null)
@@ -294,7 +294,7 @@ class MainActivity : ComponentActivity() {
         }
         watchMemory()
         TestHooks.start(this)
-        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { settings.openGl }.drop(1).collect { engine.restart() } }
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { settings.graphicsChoice }.drop(1).collect { engine.restart() } }
         engine.fonts?.let { fonts -> lifecycleScope.launch { fonts.revision.collect { settings.uiFont?.takeIf { FontName.parse(it).source == "imported" && fonts.localFile(it) == null }?.let { settings.uiFont = null } } } }
         Updater.calm = ::updateCalm
         Updater.atLaunch(applicationContext, open = intent.action == UpdateService.OpenUpdate)

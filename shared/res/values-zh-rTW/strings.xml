@@ -155,6 +155,8 @@
     <string name="settings_graphics">圖形</string>
     <string name="settings_graphics_auto">自動</string>
     <string name="settings_graphics_opengl">OpenGL</string>
+    <string name="settings_graphics_vulkan_ganesh">Vulkan (Ganesh)</string>
+    <string name="settings_graphics_vulkan_graphite">Vulkan (Graphite)</string>
     <string name="settings_graphics_note">目前使用 %1$s。</string>
     <string name="settings_graphics_hint">如果此手機上的預覽或匯出結果有誤，請選擇OpenGL。</string>
     <string name="settings_media">媒體引擎</string>

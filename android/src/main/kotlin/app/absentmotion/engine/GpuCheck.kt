@@ -181,13 +181,18 @@ internal class GpuCheck(private val context: Context) {
         private val SlowMali = Regex("""^Mali-(G31|G51|G52|T\d+)\b""")
         private val NewPowerVr = Regex("""^PowerVR [D-Z]-Series""")
 
+        internal fun preferGaneshVulkan(device: String?): Boolean {
+            val vendor = device?.substringBefore('\t')?.toIntOrNull() ?: return false
+            val name = device.substringAfter('\t')
+            return vendor == QUALCOMM && GlitchyAdreno.containsMatchIn(name)
+        }
+
         internal fun vulkanRisky(device: String?): Boolean {
             val vendor = device?.substringBefore('\t')?.toIntOrNull() ?: return false
             val name = device.substringAfter('\t')
             return when (vendor) {
                 ARM -> SlowMali.containsMatchIn(name)
                 IMAGINATION -> !NewPowerVr.containsMatchIn(name)
-                QUALCOMM -> GlitchyAdreno.containsMatchIn(name)
                 else -> false
             }
         }

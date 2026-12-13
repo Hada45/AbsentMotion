@@ -155,6 +155,8 @@
     <string name="settings_graphics">ग्राफ़िक्स</string>
     <string name="settings_graphics_auto">ऑटोमैटिक</string>
     <string name="settings_graphics_opengl">OpenGL</string>
+    <string name="settings_graphics_vulkan_ganesh">Vulkan (Ganesh)</string>
+    <string name="settings_graphics_vulkan_graphite">Vulkan (Graphite)</string>
     <string name="settings_graphics_note">अभी %1$s इस्तेमाल हो रहा है।</string>
     <string name="settings_graphics_hint">अगर इस फ़ोन पर प्रीव्यू या एक्सपोर्ट गलत दिखें तो OpenGL चुनें।</string>
     <string name="settings_media">मीडिया इंजन</string>

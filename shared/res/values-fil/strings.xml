@@ -155,6 +155,8 @@
     <string name="settings_graphics">Graphics</string>
     <string name="settings_graphics_auto">Awtomatiko</string>
     <string name="settings_graphics_opengl">OpenGL</string>
+    <string name="settings_graphics_vulkan_ganesh">Vulkan (Ganesh)</string>
+    <string name="settings_graphics_vulkan_graphite">Vulkan (Graphite)</string>
     <string name="settings_graphics_note">Gumagamit ngayon ng %1$s.</string>
     <string name="settings_graphics_hint">Piliin ang OpenGL kung mali ang itsura ng preview o ng mga export sa phone na ito.</string>
     <string name="settings_media">Media engine</string>

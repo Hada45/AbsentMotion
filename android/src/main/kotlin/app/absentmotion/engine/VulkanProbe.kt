@@ -30,8 +30,11 @@ internal object VulkanProbe {
         if (read(context) != null) return
         out.writeText("${Build.FINGERPRINT}\n$TRYING")
         val good = runCatching {
-            if (GpuCheck.vulkanRisky(NativeEngine.vulkanDevice())) false
-            else NativeEngine(NativeEngine.Backend.GRAPHITE).use { engine -> !engine.openGl && GpuCheck.render(engine) == true }
+            val device = NativeEngine.vulkanDevice()
+            if (GpuCheck.vulkanRisky(device)) false
+            else NativeEngine(if (GpuCheck.preferGaneshVulkan(device)) NativeEngine.Backend.GANESH else NativeEngine.Backend.GRAPHITE).use { engine ->
+                !engine.openGl && GpuCheck.render(engine) == true
+            }
         }.getOrDefault(false)
         out.writeText("${Build.FINGERPRINT}\n${if (good) OK else "bad"}")
     }

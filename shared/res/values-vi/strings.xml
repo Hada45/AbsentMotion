@@ -155,6 +155,8 @@
     <string name="settings_graphics">Đồ họa</string>
     <string name="settings_graphics_auto">Tự động</string>
     <string name="settings_graphics_opengl">OpenGL</string>
+    <string name="settings_graphics_vulkan_ganesh">Vulkan (Ganesh)</string>
+    <string name="settings_graphics_vulkan_graphite">Vulkan (Graphite)</string>
     <string name="settings_graphics_note">Hiện đang dùng %1$s.</string>
     <string name="settings_graphics_hint">Chọn OpenGL nếu bản xem trước hoặc video xuất ra trông sai trên điện thoại này.</string>
     <string name="settings_media">Trình xử lý phương tiện</string>

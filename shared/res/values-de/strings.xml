@@ -155,6 +155,8 @@
     <string name="settings_graphics">Grafik</string>
     <string name="settings_graphics_auto">Automatisch</string>
     <string name="settings_graphics_opengl">OpenGL</string>
+    <string name="settings_graphics_vulkan_ganesh">Vulkan (Ganesh)</string>
+    <string name="settings_graphics_vulkan_graphite">Vulkan (Graphite)</string>
     <string name="settings_graphics_note">Aktuell wird %1$s verwendet.</string>
     <string name="settings_graphics_hint">Wähle OpenGL, wenn die Vorschau oder Exporte auf diesem Gerät fehlerhaft aussehen.</string>
     <string name="settings_media">Medien-Engine</string>

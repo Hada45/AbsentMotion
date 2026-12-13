@@ -65,7 +65,12 @@ object EngineDebug {
     @Volatile var failCheck: String? = null
 }
 
-class EngineThread(private val background: Int, context: Context? = null, private val preferOpenGl: () -> Boolean = { false }) {
+class EngineThread(
+    private val background: Int,
+    context: Context? = null,
+    private val graphicsChoice: (() -> app.absentmotion.library.GraphicsChoice)? = null,
+    private val preferOpenGl: () -> Boolean = { false },
+) {
     private val gpuCheck = context?.let { GpuCheck(it.applicationContext) }
     internal val appContext = context?.applicationContext
     private val gpuCache = context?.cacheDir
@@ -306,11 +311,11 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private var watchedFrames = -1
     private var watchPaused = false
 
-    private fun checked(engine: NativeEngine): NativeEngine {
+    private fun checked(engine: NativeEngine, vulkanBackend: NativeEngine.Backend): NativeEngine {
         val check = gpuCheck ?: return engine
         if (check.drawsRight(engine) || check.knownBad(gl = !engine.openGl)) return engine
         check.trying(gl = !engine.openGl)
-        val other = runCatching { NativeEngine(if (engine.openGl) NativeEngine.Backend.GRAPHITE else NativeEngine.Backend.GL) }.getOrNull() ?: return engine
+        val other = runCatching { NativeEngine(if (engine.openGl) vulkanBackend else NativeEngine.Backend.GL) }.getOrNull() ?: return engine
         if (!check.drawsRight(other)) {
             other.close()
             return engine
@@ -320,11 +325,6 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         return other
     }
 
-    private fun riskyVulkan(): Boolean {
-        gpuCheck?.trying(gl = false)
-        return GpuCheck.vulkanRisky(NativeEngine.vulkanDevice()).also { if (it) Log.w("AMEngine", "this GPU starts with OpenGL") }
-    }
-
     private fun startEngine(): NativeEngine {
         startFailure?.let { throw IllegalStateException(it) }
         return try {
@@ -332,8 +332,27 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             gpuCheck?.recover()
             gpuCache?.let { dir -> runCatching { NativeEngine.usePipelineCache(dir, app.absentmotion.BuildConfig.VERSION_CODE) } }
             val waitForProof = app.absentmotion.Tier.compatible && appContext != null && !VulkanProbe.proven(appContext)
-            val order = GpuCheck.startOrder(EngineDebug.forceGl || preferOpenGl() || waitForProof, gpuCheck?.state(gl = true), gpuCheck?.state(gl = false), ::riskyVulkan)
-                .map { if (it) NativeEngine.Backend.GL else NativeEngine.Backend.GRAPHITE }
+            val choice = if (EngineDebug.forceGl) app.absentmotion.library.GraphicsChoice.OpenGl
+            else graphicsChoice?.invoke() ?: if (preferOpenGl()) app.absentmotion.library.GraphicsChoice.OpenGl else app.absentmotion.library.GraphicsChoice.Auto
+            val vkDevice = if (choice == app.absentmotion.library.GraphicsChoice.Auto || choice == app.absentmotion.library.GraphicsChoice.OpenGl) {
+                gpuCheck?.trying(gl = false)
+                NativeEngine.vulkanDevice()
+            } else null
+            val defaultVulkan = if (GpuCheck.preferGaneshVulkan(vkDevice)) NativeEngine.Backend.GANESH else NativeEngine.Backend.GRAPHITE
+            val order = when (choice) {
+                app.absentmotion.library.GraphicsChoice.VulkanGanesh -> listOf(NativeEngine.Backend.GANESH, NativeEngine.Backend.GL)
+                app.absentmotion.library.GraphicsChoice.VulkanGraphite -> listOf(NativeEngine.Backend.GRAPHITE, NativeEngine.Backend.GL)
+                app.absentmotion.library.GraphicsChoice.OpenGl -> listOf(NativeEngine.Backend.GL, defaultVulkan)
+                app.absentmotion.library.GraphicsChoice.Auto -> {
+                    if (defaultVulkan == NativeEngine.Backend.GANESH) Log.i("AMEngine", "this GPU starts with Vulkan (Ganesh)")
+                    GpuCheck.startOrder(
+                        waitForProof,
+                        gpuCheck?.state(gl = true),
+                        gpuCheck?.state(gl = false),
+                    ) { GpuCheck.vulkanRisky(vkDevice).also { if (it) Log.w("AMEngine", "this GPU starts with OpenGL") } }
+                        .map { if (it) NativeEngine.Backend.GL else defaultVulkan }
+                }
+            }
             if (order.isEmpty()) throw IllegalStateException(GpuCheck.BOTH_CLOSED)
             gpuCheck?.trying(order[0] == NativeEngine.Backend.GL)
             val first = runCatching { NativeEngine(order[0]) }
@@ -348,8 +367,9 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     val (vulkan, gl) = if (order[0] == NativeEngine.Backend.GL) second to failed else failed to second
                     throw IllegalStateException("${vulkan?.message ?: vulkan}; OpenGL: ${gl?.message ?: gl}", second)
                 }
-            }).let(::checked).also {
+            }).let { if (choice == app.absentmotion.library.GraphicsChoice.Auto) checked(it, defaultVulkan) else it }.also {
                 app.absentmotion.Tier.openGl = it.openGl
+                app.absentmotion.Tier.backendName = it.backendLabel
                 if (waitForProof && it.openGl) VulkanProbe.startOnce(appContext)
                 gpuCheck?.trying(it.openGl)
                 appContext?.getSystemService(android.app.ActivityManager::class.java)?.let { manager ->
