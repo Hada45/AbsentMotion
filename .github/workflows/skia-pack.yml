@@ -1,0 +1,48 @@
+name: skia-pack
+
+on:
+  workflow_dispatch:
+
+jobs:
+  skia-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ANDROID_HOME: /opt/android-sdk
+      ANDROID_NDK: /opt/android-sdk/ndk/30.0.16248370
+    steps:
+      - name: Install packages
+        working-directory: /
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl unzip xz-utils bzip2 python3 build-essential clang lld ninja-build openjdk-21-jdk-headless
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install the Android NDK
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
+          mv /tmp/cmdline-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
+      - name: Build Skia
+        run: tools/build_skia.sh
+      - name: Pack Skia libs and headers
+        run: |
+          {
+            ls -1 third_party/skia/out/android-arm64/lib*.a
+            find third_party/skia/include third_party/skia/modules third_party/skia/src \
+              third_party/skia/third_party/externals/expat/expat/lib \
+              third_party/skia/third_party/externals/icu/source/common \
+              -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.inc' \)
+          } > /tmp/skia-files.txt
+          tar -czf /tmp/skia-android-arm64.tar.gz -T /tmp/skia-files.txt
+          ls -lh /tmp/skia-android-arm64.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: skia-android-arm64
+          path: /tmp/skia-android-arm64.tar.gz
+          retention-days: 90
