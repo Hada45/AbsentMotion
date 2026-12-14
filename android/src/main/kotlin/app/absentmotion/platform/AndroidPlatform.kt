@@ -5,9 +5,20 @@ import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Size
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.absentmotion.R
+import app.absentmotion.ui.theme.Am
 import app.absentmotion.audio.SoundCoverSource
 import app.absentmotion.export.exportCheck
 import app.absentmotion.i18n.txt
@@ -85,6 +96,7 @@ fun SceneSurface(engine: app.absentmotion.engine.EngineThread, divisor: Int, siz
         val mine = surfaceView?.holder?.surface
         SceneStillCapture(engine, surfaceView, mine, presented, stillKey)
         SceneStillOverlay(engine, mine, presented, divisor, stillKey, createdAt)
+        SceneLoadingOverlay(engine, mine, presented, stillKey)
     }
 }
 
@@ -137,6 +149,64 @@ private fun SceneStillOverlay(
                 dstOffset = androidx.compose.ui.unit.IntOffset(((next.dx - still.view.dx * k) * f).roundToInt(), ((next.dy - still.view.dy * k) * f).roundToInt()),
                 dstSize = androidx.compose.ui.unit.IntSize((image.width * k * f).roundToInt().coerceAtLeast(1), (image.height * k * f).roundToInt().coerceAtLeast(1)),
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun SceneLoadingOverlay(
+    engine: app.absentmotion.engine.EngineThread,
+    mine: android.view.Surface?,
+    presented: android.view.Surface?,
+    stillKey: Any?,
+) {
+    val hasStill = engine.still?.let { stillKey != null && it.owner == stillKey } == true
+    val waiting = !hasStill && (mine == null || presented !== mine)
+    var showIndicator by androidx.compose.runtime.remember(stillKey) { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(waiting, stillKey) {
+        if (waiting) {
+            kotlinx.coroutines.delay(120)
+            showIndicator = true
+        } else {
+            showIndicator = false
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = waiting,
+        enter = androidx.compose.animation.EnterTransition.None,
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)),
+    ) {
+        Box(
+            androidx.compose.ui.Modifier.fillMaxSize().background(Am.PreviewBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showIndicator,
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+            ) {
+                Box(
+                    androidx.compose.ui.Modifier
+                        .background(Am.Panel.copy(alpha = 0.9f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = androidx.compose.ui.Modifier.size(28.dp),
+                            color = Am.Accent,
+                            strokeWidth = 2.5.dp,
+                        )
+                        androidx.compose.material3.Text(
+                            text = androidx.compose.ui.res.stringResource(R.string.about_loading),
+                            color = Am.OnDark.copy(alpha = 0.85f),
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
         }
     }
 }
