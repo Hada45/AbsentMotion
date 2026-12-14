@@ -20,12 +20,14 @@
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkImageGanesh.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <list>
+#include <vector>
 
 #define LOGI3D(...) __android_log_print(ANDROID_LOG_INFO, "AMGpu3D", __VA_ARGS__)
 #define LOGE3D(...) __android_log_print(ANDROID_LOG_ERROR, "AMGpu3D", __VA_ARGS__)
@@ -281,9 +283,15 @@ struct GlBucket {
     int msaaSamples = 0;
     int msaaW = 0, msaaH = 0;
 
+    struct TransientTex {
+        GLuint tex = 0;
+        int w = 0, h = 0;
+    };
+
     GLuint vao = 0, vbo = 0;
     std::list<CachedTexture> textures;
     std::list<CachedPlane> planeCache;
+    std::vector<TransientTex> transientPlanes;
     bool failed = false;
 
     void resetHandles() {
@@ -299,6 +307,7 @@ struct GlBucket {
         depthW = depthH = colorW = colorH = msaaSamples = msaaW = msaaH = 0;
         textures.clear();
         planeCache.clear();
+        transientPlanes.clear();
         failed = false;
     }
 
@@ -320,6 +329,9 @@ struct GlBucket {
         for (const CachedPlane& cp : planeCache) {
             if (cp.tex) glDeleteTextures(1, &cp.tex);
         }
+        for (const TransientTex& tt : transientPlanes) {
+            if (tt.tex) glDeleteTextures(1, &tt.tex);
+        }
         resetHandles();
     }
 
@@ -332,6 +344,10 @@ struct GlBucket {
             if (cp.tex) glDeleteTextures(1, &cp.tex);
         }
         planeCache.clear();
+        for (const TransientTex& tt : transientPlanes) {
+            if (tt.tex) glDeleteTextures(1, &tt.tex);
+        }
+        transientPlanes.clear();
     }
 
     bool ensureInit(EGLContext currentCtx) {
@@ -617,6 +633,11 @@ GlBucket& SharedBucket() {
     return bucket;
 }
 
+std::vector<uint8_t>& ReadbackBuf() {
+    thread_local std::vector<uint8_t> buf;
+    return buf;
+}
+
 GrDirectContext* DirectGl(SkCanvas* canvas) {
     if (!canvas) return nullptr;
     auto* rctx = canvas->recordingContext();
@@ -665,6 +686,7 @@ void InvalidateCache() { gSceneVersion.fetch_add(1, std::memory_order_relaxed); 
 void Trim() {
     gSceneVersion.fetch_add(1, std::memory_order_relaxed);
 #if defined(__ANDROID__)
+    std::vector<uint8_t>().swap(ReadbackBuf());
     GlBucket& shared = SharedBucket();
     if (shared.context != EGL_NO_CONTEXT && shared.context == eglGetCurrentContext()) {
         shared.clearCaches();
@@ -795,6 +817,25 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
     GrDirectContext* direct = DirectGl(canvas);
     const bool sharedGl = direct != nullptr;
 
+    std::vector<ResolvedPlane> resolvedPlanes(pass.planes.size());
+    if (sharedGl) {
+        direct->flushAndSubmit();
+        for (size_t i = 0; i < pass.planes.size(); i++) {
+            const Plane& p = pass.planes[i];
+            if (!p.glImage) continue;
+            GrBackendTexture bet;
+            GrSurfaceOrigin origin = kTopLeft_GrSurfaceOrigin;
+            if (SkImages::GetBackendTextureFromImage(p.glImage.get(), &bet, false, &origin)) {
+                GrGLTextureInfo glInfo;
+                if (GrBackendTextures::GetGLTextureInfo(bet, &glInfo) && glInfo.fID != 0) {
+                    resolvedPlanes[i].tex = glInfo.fID;
+                    resolvedPlanes[i].owned = false;
+                    resolvedPlanes[i].flipV = (origin == kBottomLeft_GrSurfaceOrigin);
+                }
+            }
+        }
+    }
+
     GlBucket& sharedBucket = SharedBucket();
     OffscreenGl& offscreen = OffscreenState();
 
@@ -841,7 +882,14 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, 0);
+        glBindSampler(0, 0);
         glUseProgram(0);
         if (!sharedGl) {
             if (prevContext != EGL_NO_CONTEXT && prevDisplay != EGL_NO_DISPLAY) {
@@ -874,27 +922,17 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
 
     // Resolve or upload plane textures.
     const uint64_t sceneVer = SceneVersion();
-    std::vector<ResolvedPlane> resolvedPlanes(pass.planes.size());
+    size_t transientIdx = 0;
     for (size_t i = 0; i < pass.planes.size(); i++) {
         const Plane& p = pass.planes[i];
         ResolvedPlane& rp = resolvedPlanes[i];
-        if (sharedGl && p.glImage) {
-            GrBackendTexture bet;
-            GrSurfaceOrigin origin = kTopLeft_GrSurfaceOrigin;
-            if (SkImages::GetBackendTextureFromImage(p.glImage.get(), &bet, true, &origin)) {
-                GrGLTextureInfo glInfo;
-                if (GrBackendTextures::GetGLTextureInfo(bet, &glInfo) && glInfo.fID != 0) {
-                    rp.tex = glInfo.fID;
-                    rp.owned = false;
-                    rp.flipV = (origin == kBottomLeft_GrSurfaceOrigin);
-                    glBindTexture(GL_TEXTURE_2D, rp.tex);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                    continue;
-                }
-            }
+        if (sharedGl && rp.tex != 0) {
+            glBindTexture(GL_TEXTURE_2D, rp.tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            continue;
         }
         if (!sharedGl && p.cacheKey != 0) {
             GLuint cachedTex = 0;
@@ -910,6 +948,32 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
                 GLuint cached = bucket->putCachedPlane(p.cacheKey, sceneVer, p.texW, p.texH, p.pixels.data());
                 if (cached) {
                     rp.tex = cached;
+                    rp.owned = false;
+                    rp.flipV = false;
+                    continue;
+                }
+            }
+            if (transientIdx < 16) {
+                if (transientIdx >= bucket->transientPlanes.size()) {
+                    bucket->transientPlanes.resize(transientIdx + 1);
+                }
+                GlBucket::TransientTex& slot = bucket->transientPlanes[transientIdx++];
+                if (!slot.tex) glGenTextures(1, &slot.tex);
+                if (slot.tex) {
+                    glBindTexture(GL_TEXTURE_2D, slot.tex);
+                    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+                    if (slot.w == p.texW && slot.h == p.texH) {
+                        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, p.texW, p.texH, GL_RGBA, GL_UNSIGNED_BYTE, p.pixels.data());
+                    } else {
+                        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, p.texW, p.texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.pixels.data());
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                        slot.w = p.texW;
+                        slot.h = p.texH;
+                    }
+                    rp.tex = slot.tex;
                     rp.owned = false;
                     rp.flipV = false;
                     continue;
@@ -1290,13 +1354,25 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
     }
 
     const size_t readBytes = (size_t)fbW * fbH * 4;
-    sk_sp<SkData> data = SkData::MakeUninitialized(readBytes);
+    auto& readBuf = ReadbackBuf();
+    readBuf.resize(readBytes);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glReadPixels(0, 0, fbW, fbH, GL_RGBA, GL_UNSIGNED_BYTE, data->writable_data());
+    glReadPixels(0, 0, fbW, fbH, GL_RGBA, GL_UNSIGNED_BYTE, readBuf.data());
     restoreContext();
 
     const SkImageInfo imgInfo = SkImageInfo::Make(fbW, fbH, kRGBA_8888_SkColorType, kPremul_SkAlphaType, SkColorSpace::MakeSRGB());
-    sk_sp<SkImage> outImg = SkImages::RasterFromData(imgInfo, std::move(data), (size_t)fbW * 4);
+    sk_sp<SkImage> outImg;
+    GrDirectContext* vkDirect = canvas->recordingContext() ? canvas->recordingContext()->asDirectContext() : nullptr;
+    if (vkDirect) {
+        sk_sp<SkSurface> uploadSurf = SkSurfaces::RenderTarget(vkDirect, skgpu::Budgeted::kYes, imgInfo);
+        if (uploadSurf) {
+            uploadSurf->writePixels(SkPixmap(imgInfo, readBuf.data(), (size_t)fbW * 4), 0, 0);
+            outImg = uploadSurf->makeImageSnapshot();
+        }
+    }
+    if (!outImg) {
+        outImg = SkImages::RasterFromData(imgInfo, SkData::MakeWithCopy(readBuf.data(), readBytes), (size_t)fbW * 4);
+    }
     if (!outImg) return false;
     SkPaint paint;
     paint.setBlendMode(SkBlendMode::kSrcOver);

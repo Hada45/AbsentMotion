@@ -1,13 +1,12 @@
 #include "audiospectrum.h"
 
 #include "scene.h"
-#include "include/core/SkBlurTypes.h"
 #include "include/core/SkCanvas.h"
-#include "include/core/SkMaskFilter.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradient.h"
+#include "include/effects/SkImageFilters.h"
 
 #include <algorithm>
 #include <array>
@@ -415,6 +414,30 @@ void Draw(SkCanvas* canvas, const Scene* scene, const Layer& layer, const LayerE
     const SkPoint center{(startX + endX) * 0.5f, (startY + endY) * 0.5f};
     const float polarRadius = std::max(1.0f, rawSpan * 0.5f);
 
+    bool usedBlurLayer = false;
+    if (softness > 1.0f) {
+        const float blurSigma = std::clamp(thickness * (softness / 100.0f) * 0.35f, 0.25f, 48.0f);
+        float maxLevel = 0.0f;
+        for (int k = 0; k < bands; k++) {
+            maxLevel = std::max(maxLevel, levels[(size_t)k]);
+        }
+        const float maxBarH = maxLevel * maxHeight;
+        SkRect blurBounds;
+        if (!polar) {
+            blurBounds = SkRect::MakeLTRB(std::min(startX, endX), std::min(startY, endY),
+                                          std::max(startX, endX), std::max(startY, endY))
+                             .makeOutset(maxBarH + thickness + blurSigma * 3.0f + 4.0f,
+                                         maxBarH + thickness + blurSigma * 3.0f + 4.0f);
+        } else {
+            const float outer = polarRadius + maxBarH + thickness + blurSigma * 3.0f + 4.0f;
+            blurBounds = SkRect::MakeLTRB(center.fX - outer, center.fY - outer, center.fX + outer, center.fY + outer);
+        }
+        SkPaint blurLayer;
+        blurLayer.setImageFilter(SkImageFilters::Blur(blurSigma, blurSigma, SkTileMode::kDecal, nullptr));
+        canvas->saveLayer(&blurBounds, &blurLayer);
+        usedBlurLayer = true;
+    }
+
     // Build 5-stop color shader from insideColor -> outsideColor (+ optional hue interpolation).
     constexpr int kStops = 5;
     std::array<SkColor4f, kStops> stopColors{};
@@ -427,10 +450,6 @@ void Draw(SkCanvas* canvas, const Scene* scene, const Layer& layer, const LayerE
 
     SkPaint paint;
     paint.setAntiAlias(true);
-    if (softness > 1.0f) {
-        const float blurSigma = std::clamp(thickness * (softness / 100.0f) * 0.35f, 0.25f, 48.0f);
-        paint.setMaskFilter(SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, blurSigma));
-    }
 
     if (!polar) {
         const float ux = rawSpan > 1e-4f ? dx / rawSpan : 1.0f;
@@ -604,6 +623,7 @@ void Draw(SkCanvas* canvas, const Scene* scene, const Layer& layer, const LayerE
         }
     }
 
+    if (usedBlurLayer) canvas->restore();
     canvas->restore();
 }
 
