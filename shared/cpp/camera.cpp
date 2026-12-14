@@ -572,7 +572,13 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
             const bool hasParticular = std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) {
                 return !e.hidden && ParticularEffect(e.id);
             });
-            drop = !s.visible && !hasParticular && !(orbit && LayerNearVisible(now, l, p, timeMs));
+            bool visible = s.visible;
+            if (l.kind == "model") {
+                const float sx = std::fabs(p.scale.fX), sy = std::fabs(p.scale.fY), sz = std::sqrt(sx * sy);
+                const float reach = std::fabs(l.value("size", 0, l.localTime(timeMs), 200)) * std::max({sx, sy, sz}) + std::hypot(p.pivot.fX * sx, p.pivot.fY * sy);
+                visible = d + reach >= kNearest;
+            }
+            drop = !visible && !hasParticular && !(orbit && LayerNearVisible(now, l, p, timeMs));
             copy.projected = orbit || Solid(l, p) || (camera && now.tilt != SkM44() && (hasParticularScene || Spatial(l, p, timeMs)));
             if (camera && !orbit) {
                 SkPoint was = s.location;

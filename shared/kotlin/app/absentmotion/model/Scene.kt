@@ -486,15 +486,20 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         else -> null
     }
 
-    fun keyframes(ref: PropRef): List<Keyframe> = splitRefsFor(ref)?.let { refs ->
-        refs.flatMap { element(it)?.keyframes ?: emptyList() }.sortedBy { it.t }.distinctBy { it.t }
-    } ?: effectiveElement(ref)?.keyframes ?: emptyList()
+    fun keyframes(ref: PropRef): List<Keyframe> =
+        if (ref == PathRef) shapeKeys.map { Keyframe(it.t, "", it.e) }
+        else splitRefsFor(ref)?.let { refs ->
+            refs.flatMap { element(it)?.keyframes ?: emptyList() }.sortedBy { it.t }.distinctBy { it.t }
+        } ?: effectiveElement(ref)?.keyframes ?: emptyList()
 
-    fun onKeyframe(ref: PropRef): Boolean = splitRefsFor(ref)?.let { refs ->
-        refs.any { (element(it)?.keyframeAt(snap) ?: -1) >= 0 }
-    } ?: ((effectiveElement(ref)?.keyframeAt(snap) ?: -1) >= 0)
+    fun onKeyframe(ref: PropRef): Boolean =
+        if (ref == PathRef) shapeKeyIndex() >= 0
+        else splitRefsFor(ref)?.let { refs ->
+            refs.any { (element(it)?.keyframeAt(snap) ?: -1) >= 0 }
+        } ?: ((effectiveElement(ref)?.keyframeAt(snap) ?: -1) >= 0)
 
     fun withKeyframeToggled(ref: PropRef, fallback: String): Layer {
+        if (ref == PathRef) return withShapeKeyToggled()
         splitRefsFor(ref)?.let { refs ->
             val anyOn = refs.any { (element(it)?.keyframeAt(snap) ?: -1) >= 0 }
             return refs.fold(this) { acc, r ->
@@ -521,9 +526,9 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
                 if (index < 0) null else Easing.parse(el.keyframes[index].e)
             }
         }
-        val element = effectiveElement(ref) ?: return null
-        val index = element.stretchAt(snap)
-        return if (index < 0) null else Easing.parse(element.keyframes[index].e)
+        val keys = keyframes(ref)
+        val index = keys.stretchAt(snap)
+        return if (index < 0) null else Easing.parse(keys[index].e)
     }
 
     fun nearestStretchMiddle(ref: PropRef): Float? {
@@ -537,7 +542,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
                 }
             }
         }
-        val keys = effectiveElement(ref)?.keyframes ?: emptyList()
+        val keys = keyframes(ref)
         if (keys.size < 2) return null
         val end = if (t < keys.first().t) 1 else keys.lastIndex
         return (keys[end - 1].t + keys[end].t) / 2
@@ -545,21 +550,26 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
 
     fun stretchProgress(ref: PropRef): Float? {
         val refs = splitRefsFor(ref)
-        val element = if (refs != null) {
-            refs.firstNotNullOfOrNull { r -> element(r)?.takeIf { it.stretchAt(snap) >= 0 } } ?: return null
+        val keys = if (refs != null) {
+            refs.firstNotNullOfOrNull { r -> element(r)?.takeIf { it.stretchAt(snap) >= 0 } }?.keyframes ?: return null
         } else {
-            effectiveElement(ref) ?: return null
+            keyframes(ref)
         }
-        val index = element.stretchAt(snap)
+        val index = keys.stretchAt(snap)
         if (index < 0) return null
-        val keys = element.keyframes
         val span = keys[index].t - keys[index - 1].t
         return if (span > 0f) (t - keys[index - 1].t) / span else null
     }
 
     fun withEasing(ref: PropRef, easing: Easing): Layer {
+        val text = easing.takeUnless { it.isLinear }?.toString()
+        if (ref == PathRef) {
+            val keys = shapeKeys
+            val index = keys.map { Keyframe(it.t, "", it.e) }.stretchAt(snap)
+            if (index < 0) return this
+            return withShapeKeys(keys.toMutableList().also { it[index] = it[index].copy(e = text) })
+        }
         splitRefsFor(ref)?.let { refs ->
-            val text = easing.takeUnless { it.isLinear }?.toString()
             return refs.fold(this) { acc, r ->
                 val el = acc.element(r) ?: return@fold acc
                 val index = el.stretchAt(snap)
@@ -575,13 +585,17 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         val element = base.element(ref) ?: return base
         val index = element.stretchAt(snap)
         if (index < 0) return base
-        val text = easing.takeUnless { it.isLinear }?.toString()
         return base.withElement(ref, element.withKeyframes(element.keyframes.toMutableList().also { it[index] = it[index].copy(e = text) }))
     }
 
     fun withEasingEverywhere(ref: PropRef, easing: Easing): Layer {
+        val text = easing.takeUnless { it.isLinear }?.toString()
+        if (ref == PathRef) {
+            val keys = shapeKeys
+            if (keys.isEmpty()) return this
+            return withShapeKeys(keys.mapIndexed { i, k -> if (i == 0) k else k.copy(e = text) })
+        }
         splitRefsFor(ref)?.let { refs ->
-            val text = easing.takeUnless { it.isLinear }?.toString()
             return refs.fold(this) { acc, r ->
                 val el = acc.element(r) ?: return@fold acc
                 if (!el.isKeyframed) acc
@@ -594,7 +608,6 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
             else -> this
         }
         val element = base.element(ref) ?: return base
-        val text = easing.takeUnless { it.isLinear }?.toString()
         return base.withElement(ref, element.withKeyframes(element.keyframes.mapIndexed { i, k -> if (i == 0) k else k.copy(e = text) }))
     }
 

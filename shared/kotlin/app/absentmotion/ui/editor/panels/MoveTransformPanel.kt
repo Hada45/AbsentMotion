@@ -241,6 +241,18 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
             }
         }
     }
+    fun openRotKeypad(active: Int) {
+        val t = turnNow ?: return
+        val rot = t.values(layer)
+        if (canTilt) {
+            val fields = listOf(KeypadField("ROT X", rot[0], "\u00B0"), KeypadField("ROT Y", rot[1], "\u00B0"), KeypadField("ROT Z", rot[2], "\u00B0"))
+            state.keypad = KeypadRequest(fields, active) { v -> state.editSelected { t.withValues(it, v.toFloatArray()) } }
+        } else {
+            state.keypad = KeypadRequest(listOf(KeypadField("ROT Z", rot[2], "\u00B0")), 0) { v ->
+                state.editSelected { l -> t.values(l).let { cur -> t.withValues(l, floatArrayOf(cur[0], cur[1], v[0])) } }
+            }
+        }
+    }
     var others by remember { mutableStateOf(emptyList<SnapOther>()) }
     LaunchedEffect(layer.id, state.scene.node) {
         snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
@@ -263,7 +275,7 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
     val timing = remember { LongArray(2) }
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(
-        Modifier.fillMaxSize().holdAndDoubleTap(timing, FlipSlop, onFlip).then(app.absentmotion.platform.dragPastEdge()).pointerInput(state) {
+        Modifier.fillMaxSize().holdAndDoubleTap(timing, FlipSlop, onFlip.takeIf { moveTurn == null || (movePad.group == MovePadGroup.Position && movePad.x && movePad.y) }).then(app.absentmotion.platform.dragPastEdge()).pointerInput(state) {
             var axes = SnapAxis(emptyList()) to SnapAxis(emptyList())
             var origin = now.location
             var rotOrigin = FloatArray(3)

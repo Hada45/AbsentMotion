@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag name (e.g. v5.6.2-reimagined.1)
+        description: Release tag name (e.g. v5.6.3-reimagined.1)
         required: true
-        default: 'v5.6.2-reimagined.1'
+        default: 'v5.6.3-reimagined.1'
       title:
         description: Release title (optional)
         required: false
@@ -210,9 +210,10 @@ jobs:
           cat > release_notes.md <<EOF
           ## AbsentMotion ReImagined (${TAG})
 
-          Paket terpisah (\`app.absentmotion.reimagined\`) sehingga dapat dipasang berdampingan dengan AbsentMotion resmi tanpa bentrok.
+          Berbasis **AbsentMotion 5.6.3** dengan paket terpisah (\`app.absentmotion.reimagined\`) sehingga dapat dipasang berdampingan dengan AbsentMotion resmi tanpa bentrok.
 
           ### Pembaruan Utama
+          - **Sinkronisasi Upstream AbsentMotion 5.6.3:** Termasuk 6 efek baru (*Volumetric Clouds*, *Sprite Corruption*, *Code Disintegration*, *Pixel Sort*, *Bitwise Corruption*, *Vaporize*), easing untuk vector path, perbaikan clipping & bone spring model 3D, serta perbaikan skala preview.
           - **Hybrid 3D GPU Engine (Fase 1 & 2):** Renderer OpenGL ES 3.0 terintegrasi dengan Hardware 24-bit Z-Buffer, 4x MSAA, pencahayaan per-piksel untuk model 3D (\`.glb\`), komposisi layer planar 3D + partikel dengan oklusi kedalaman nyata, serta cache tekstur plane LRU.
           - **Efek Particular & Audio Spectrum:** Porting mesin C++/Skia native beserta preset, thumbnail, bantuan, dan terjemahan 25 bahasa.
           - **Kamera 3D & Tampilan Ruang 3D:** Dukungan 3D Space View (di luar kamera), orbit kamera 360°, acuan ruang Lokal/World, proyeksi kamera sejati untuk partikel, serta perbaikan skala & orientasi kamera.

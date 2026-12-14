@@ -200,7 +200,6 @@ class AppSettings(private val context: Context) {
             graphicsChoiceState = value
             prefs.edit().putString("graphicsBackend", value.pref).putBoolean("graphicsOpenGl", value == GraphicsChoice.OpenGl).apply()
         }
-
     var openGl: Boolean
         get() = graphicsChoiceState == GraphicsChoice.OpenGl
         set(value) { graphicsChoice = if (value) GraphicsChoice.OpenGl else GraphicsChoice.Auto }

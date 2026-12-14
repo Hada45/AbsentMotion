@@ -68,6 +68,7 @@ class NativeEngine(backend: Backend = Backend.GANESH, processor: Boolean = false
         DesktopNative.setSpaceView(handle, on, yaw, pitch, distance, panX, panY, panZ)
     fun setAccurateBlur(on: Boolean) = DesktopNative.setAccurateBlur(handle, on)
     fun trim() { if (handle != 0L) DesktopNative.trim(handle) }
+    fun release() { if (handle != 0L) DesktopNative.release(handle) }
     fun releaseBuffers() = trim()
     fun gpuBytes(): Long = if (handle == 0L) 0 else DesktopNative.gpuBytes(handle)
 
