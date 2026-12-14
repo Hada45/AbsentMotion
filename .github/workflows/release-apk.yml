@@ -213,6 +213,7 @@ jobs:
           Berbasis **AbsentMotion 5.6.3** dengan paket terpisah (\`app.absentmotion.reimagined\`) sehingga dapat dipasang berdampingan dengan AbsentMotion resmi tanpa bentrok.
 
           ### Pembaruan Utama
+          - **Perbaikan Stabilitas Memori GPU & Export (v5.6.3-reimagined.3):** Batas cache tekstur GPU Ganesh & \`gpu3d\` diperketat, readback/borrow tekstur OpenGL ES dioptimalkan, serta pembersihan memori berkala selama export/preview untuk mencegah crash OOM (\`scudo::reportMapError\`) saat export dan crash \`CodecLooper\` di OpenGL ES. Termasuk juga perbaikan parenting kamera Orbit/LookAt dan tampilan 3D Audio Spectrum.
           - **Sinkronisasi Upstream AbsentMotion 5.6.3:** Termasuk 6 efek baru (*Volumetric Clouds*, *Sprite Corruption*, *Code Disintegration*, *Pixel Sort*, *Bitwise Corruption*, *Vaporize*), easing untuk vector path, perbaikan clipping & bone spring model 3D, serta perbaikan skala preview.
           - **Hybrid 3D GPU Engine (Fase 1 & 2):** Renderer OpenGL ES 3.0 terintegrasi dengan Hardware 24-bit Z-Buffer, 4x MSAA, pencahayaan per-piksel untuk model 3D (\`.glb\`), komposisi layer planar 3D + partikel dengan oklusi kedalaman nyata, serta cache tekstur plane LRU.
           - **Efek Particular & Audio Spectrum:** Porting mesin C++/Skia native beserta preset, thumbnail, bantuan, dan terjemahan 25 bahasa.
