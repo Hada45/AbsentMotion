@@ -2937,19 +2937,27 @@ bool DrawRunGpu3d(SkCanvas* canvas, const std::vector<Layer>& layers, size_t sta
         const float approxScreenH = std::fabs(padded.height() * wp.scale.fY) * persp * devScale;
         const float ratio = std::max(approxScreenW / std::max(padded.width(), 1.0f),
                                      approxScreenH / std::max(padded.height(), 1.0f));
-        const float capScale = std::min(std::max(ratio, 0.25f), 1536.0f / std::max({padded.width(), padded.height(), 1.0f}));
-        const int rawW = std::clamp((int)std::ceil(padded.width() * capScale), 2, 1536);
-        const int rawH = std::clamp((int)std::ceil(padded.height() * capScale), 2, 1536);
-        const int texW = directGl ? rawW : std::clamp(((rawW + 63) / 64) * 64, 64, 1536);
-        const int texH = directGl ? rawH : std::clamp(((rawH + 63) / 64) * 64, 64, 1536);
+        const int maxDim = (planeCount >= 4) ? 1024 : 1536;
+        const float capScale = std::min(std::max(ratio, 0.25f), (float)maxDim / std::max({padded.width(), padded.height(), 1.0f}));
+        const int rawW = std::clamp((int)std::ceil(padded.width() * capScale), 2, maxDim);
+        const int rawH = std::clamp((int)std::ceil(padded.height() * capScale), 2, maxDim);
+        const int texW = directGl ? rawW : std::clamp(((rawW + 63) / 64) * 64, 64, maxDim);
+        const int texH = directGl ? rawH : std::clamp(((rawH + 63) / 64) * 64, 64, maxDim);
         plane.texW = texW;
         plane.texH = texH;
 
         const bool hasBorder = std::any_of(l.borders.begin(), l.borders.end(), [](const Edge& e) { return e.enabled; });
         const bool simpleBody = !effects && !hasBorder && !ShadowOn(l) && !hasSpectrum;
+        const bool propAnim = std::any_of(l.props.begin(), l.props.end(), [](const Property& pr) {
+            return !pr.anim.keys.empty() || pr.anim.hasLead;
+        });
+        const bool timeVarying = l.video || effects || hasBorder || ShadowOn(l) || hasSpectrum || l.text || propAnim ||
+                                 !l.fillColor.keys.empty() || !l.frame.keys.empty() ||
+                                 (l.stroke.enabled && (!l.stroke.size.keys.empty() || !l.stroke.color.keys.empty() || l.stroke.size.hasLead || l.stroke.color.hasLead));
+        const bool cacheable = !directGl && !timeVarying;
 
         uint64_t cacheKey = 0;
-        if (!directGl) {
+        if (cacheable) {
             cacheKey = MixHash64(0x517cc1b727220a95ull, sceneVer);
             cacheKey = MixHash64(cacheKey, (uint64_t)l.id);
             cacheKey = MixHash64(cacheKey, (uint64_t)texW);
@@ -2963,15 +2971,6 @@ bool DrawRunGpu3d(SkCanvas* canvas, const std::vector<Layer>& layers, size_t sta
                 if (auto pic = pictures(l.mediaUri, l.id)) mediaId = pic->uniqueID();
             }
             cacheKey = MixHash64(cacheKey, mediaId);
-            const bool propAnim = std::any_of(l.props.begin(), l.props.end(), [](const Property& pr) {
-                return !pr.anim.keys.empty() || pr.anim.hasLead;
-            });
-            const bool timeVarying = effects || hasBorder || ShadowOn(l) || hasSpectrum || l.text || propAnim ||
-                                     !l.fillColor.keys.empty() || !l.frame.keys.empty() ||
-                                     (l.stroke.enabled && (!l.stroke.size.keys.empty() || !l.stroke.color.keys.empty() || l.stroke.size.hasLead || l.stroke.color.hasLead));
-            if (timeVarying) {
-                cacheKey = MixHash64(cacheKey, (uint64_t)std::llround(l.steppedMs(timeMs)));
-            }
             if (cacheKey == 0) cacheKey = 1;
             plane.cacheKey = cacheKey;
             if (gpu3d::HasCachedPlane(canvas, cacheKey)) {

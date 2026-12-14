@@ -13,6 +13,7 @@
 
 #include "include/core/SkBitmap.h"
 #include "include/core/SkColorSpace.h"
+#include "include/core/SkData.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkSamplingOptions.h"
@@ -322,6 +323,17 @@ struct GlBucket {
         resetHandles();
     }
 
+    void clearCaches() {
+        for (const CachedTexture& ct : textures) {
+            if (ct.tex) glDeleteTextures(1, &ct.tex);
+        }
+        textures.clear();
+        for (const CachedPlane& cp : planeCache) {
+            if (cp.tex) glDeleteTextures(1, &cp.tex);
+        }
+        planeCache.clear();
+    }
+
     bool ensureInit(EGLContext currentCtx) {
         if (context != EGL_NO_CONTEXT && context != currentCtx) {
             resetHandles();
@@ -468,7 +480,12 @@ struct GlBucket {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         planeCache.push_front({key, version, tex, w, h});
-        while (planeCache.size() > 24) {
+        auto cacheBytes = [&] {
+            size_t total = 0;
+            for (const CachedPlane& cp : planeCache) total += (size_t)cp.w * (size_t)cp.h * 4u;
+            return total;
+        };
+        while (planeCache.size() > 8 || (planeCache.size() > 1 && cacheBytes() > (48u << 20))) {
             if (planeCache.back().tex) glDeleteTextures(1, &planeCache.back().tex);
             planeCache.pop_back();
         }
@@ -512,7 +529,7 @@ struct GlBucket {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
         CachedTexture ct{key, tex, w, h};
         textures.push_front(ct);
-        while (textures.size() > 64) {
+        while (textures.size() > 24) {
             if (textures.back().tex) glDeleteTextures(1, &textures.back().tex);
             textures.pop_back();
         }
@@ -595,6 +612,11 @@ OffscreenGl& OffscreenState() {
     return offscreen;
 }
 
+GlBucket& SharedBucket() {
+    thread_local GlBucket bucket;
+    return bucket;
+}
+
 GrDirectContext* DirectGl(SkCanvas* canvas) {
     if (!canvas) return nullptr;
     auto* rctx = canvas->recordingContext();
@@ -639,6 +661,31 @@ void SetEnabled(bool on) { gEnabled.store(on, std::memory_order_relaxed); }
 uint64_t SceneVersion() { return gSceneVersion.load(std::memory_order_relaxed); }
 
 void InvalidateCache() { gSceneVersion.fetch_add(1, std::memory_order_relaxed); }
+
+void Trim() {
+    gSceneVersion.fetch_add(1, std::memory_order_relaxed);
+#if defined(__ANDROID__)
+    GlBucket& shared = SharedBucket();
+    if (shared.context != EGL_NO_CONTEXT && shared.context == eglGetCurrentContext()) {
+        shared.clearCaches();
+    }
+    OffscreenGl& offscreen = OffscreenState();
+    if (offscreen.ok && offscreen.display != EGL_NO_DISPLAY && offscreen.context != EGL_NO_CONTEXT) {
+        EGLDisplay prevD = eglGetCurrentDisplay();
+        EGLContext prevC = eglGetCurrentContext();
+        EGLSurface prevDraw = eglGetCurrentSurface(EGL_DRAW);
+        EGLSurface prevRead = eglGetCurrentSurface(EGL_READ);
+        if (eglMakeCurrent(offscreen.display, offscreen.surface, offscreen.surface, offscreen.context)) {
+            offscreen.bucket.clearCaches();
+        }
+        if (prevC != EGL_NO_CONTEXT && prevD != EGL_NO_DISPLAY) {
+            eglMakeCurrent(prevD, prevDraw, prevRead, prevC);
+        } else {
+            eglMakeCurrent(offscreen.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        }
+    }
+#endif
+}
 
 bool WantsDirectGl(SkCanvas* canvas) {
 #if defined(__ANDROID__)
@@ -748,7 +795,7 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
     GrDirectContext* direct = DirectGl(canvas);
     const bool sharedGl = direct != nullptr;
 
-    thread_local GlBucket sharedBucket;
+    GlBucket& sharedBucket = SharedBucket();
     OffscreenGl& offscreen = OffscreenState();
 
     EGLDisplay prevDisplay = EGL_NO_DISPLAY;
@@ -808,7 +855,7 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
     };
 
     GLuint outTex = 0;
-    if (!bucket->ensureDepthAndColor(fbW, fbH, !sharedGl, &outTex)) {
+    if (!bucket->ensureDepthAndColor(fbW, fbH, true, &outTex)) {
         LOGE3D("gpu3d ensureDepthAndColor failed (%dx%d)", fbW, fbH);
         restoreContext();
         return false;
@@ -819,7 +866,6 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, bucket->depthRb);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         LOGE3D("gpu3d resolve FBO incomplete (%dx%d)", fbW, fbH);
-        if (sharedGl && outTex) glDeleteTextures(1, &outTex);
         restoreContext();
         return false;
     }
@@ -1231,27 +1277,26 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
         info.fTarget = GL_TEXTURE_2D;
         info.fID = outTex;
         info.fFormat = GL_RGBA8;
-        sk_sp<SkImage> outImg = SkImages::AdoptTextureFrom(
+        sk_sp<SkImage> outImg = SkImages::BorrowTextureFrom(
             direct, GrBackendTextures::MakeGL(fbW, fbH, skgpu::Mipmapped::kNo, info),
             kTopLeft_GrSurfaceOrigin, kRGBA_8888_SkColorType, kPremul_SkAlphaType, SkColorSpace::MakeSRGB());
-        if (!outImg) {
-            glDeleteTextures(1, &outTex);
-            return false;
-        }
+        if (!outImg) return false;
         SkPaint paint;
         paint.setBlendMode(SkBlendMode::kSrcOver);
         canvas->drawImageRect(outImg, SkRect::MakeIWH(fbW, fbH), viewRect,
                               SkSamplingOptions(SkFilterMode::kLinear), &paint, SkCanvas::kFast_SrcRectConstraint);
+        direct->flushAndSubmit();
         return true;
     }
 
-    std::vector<uint8_t> readback((size_t)fbW * fbH * 4);
+    const size_t readBytes = (size_t)fbW * fbH * 4;
+    sk_sp<SkData> data = SkData::MakeUninitialized(readBytes);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glReadPixels(0, 0, fbW, fbH, GL_RGBA, GL_UNSIGNED_BYTE, readback.data());
+    glReadPixels(0, 0, fbW, fbH, GL_RGBA, GL_UNSIGNED_BYTE, data->writable_data());
     restoreContext();
 
     const SkImageInfo imgInfo = SkImageInfo::Make(fbW, fbH, kRGBA_8888_SkColorType, kPremul_SkAlphaType, SkColorSpace::MakeSRGB());
-    sk_sp<SkImage> outImg = SkImages::RasterFromPixmapCopy(SkPixmap(imgInfo, readback.data(), (size_t)fbW * 4));
+    sk_sp<SkImage> outImg = SkImages::RasterFromData(imgInfo, std::move(data), (size_t)fbW * 4);
     if (!outImg) return false;
     SkPaint paint;
     paint.setBlendMode(SkBlendMode::kSrcOver);

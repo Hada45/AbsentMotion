@@ -92,6 +92,7 @@ bool Available(SkCanvas* canvas);
 bool WantsDirectGl(SkCanvas* canvas);
 uint64_t SceneVersion();
 void InvalidateCache();
+void Trim();
 bool HasCachedPlane(SkCanvas* canvas, uint64_t key);
 bool Render(SkCanvas* canvas, const Pass& pass);
 
