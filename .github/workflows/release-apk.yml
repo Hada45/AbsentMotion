@@ -1,0 +1,248 @@
+name: Release APKs (FOSS + Compatible)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag name (e.g. v5.6.2-reimagined.1)
+        required: true
+        default: 'v5.6.2-reimagined.1'
+      title:
+        description: Release title (optional)
+        required: false
+        default: ''
+      prerelease:
+        description: Mark GitHub release as prerelease
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  foss-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ANDROID_HOME: /opt/android-sdk
+      ANDROID_NDK: /opt/android-sdk/ndk/30.0.16248370
+    steps:
+      - name: Install packages
+        working-directory: /
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl unzip xz-utils bzip2 python3 build-essential clang lld ninja-build openjdk-21-jdk-headless
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+      - name: Install the Android SDK
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
+          mv /tmp/cmdline-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
+      - name: Prepare the source as F-Droid does
+        run: |
+          rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings third_party/ncnn/examples third_party/ncnn/benchmark third_party/ncnn/python third_party/ncnn/images
+          echo 'org.gradle.java.home=/usr/lib/jvm/java-21-openjdk-amd64' >> gradle.properties
+      - name: Build Skia
+        run: tools/build_skia.sh
+      - name: Configure release signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_STORE_PASSWORD" ] || [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo "::error::Missing RELEASE_KEYSTORE_BASE64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD secrets"
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > release.keystore
+          {
+            printf 'storeFile=release.keystore\n'
+            printf 'storePassword=%s\n' "$RELEASE_STORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$RELEASE_KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$RELEASE_KEY_PASSWORD"
+          } > signing.properties
+      - name: Build signed FOSS APK
+        run: ./gradlew :app:assembleFossRelease --no-daemon
+      - name: Clean up signing files
+        if: always()
+        run: rm -f release.keystore signing.properties
+      - name: Check signed FOSS APK packaging
+        run: python3 tools/apk_check.py --any-signer android/build/outputs/apk/foss/release/app-foss-release.apk
+      - name: Check FOSS native API floor
+        run: python3 tools/api_floor.py android/build/outputs/apk/foss/release/app-foss-release.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-foss-apk
+          path: |
+            android/build/outputs/apk/foss/release/*.apk
+            !android/build/outputs/apk/foss/release/*-unsigned.apk
+
+  compat-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ANDROID_HOME: /opt/android-sdk
+      ANDROID_NDK: /opt/android-sdk/ndk/30.0.16248370
+    steps:
+      - name: Install packages
+        working-directory: /
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl unzip xz-utils bzip2 python3 build-essential clang lld ninja-build openjdk-21-jdk-headless
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+      - name: Install the Android SDK
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
+          mv /tmp/cmdline-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
+      - name: Prepare the source as F-Droid does
+        run: |
+          rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings third_party/ncnn/examples third_party/ncnn/benchmark third_party/ncnn/python third_party/ncnn/images
+          echo 'org.gradle.java.home=/usr/lib/jvm/java-21-openjdk-amd64' >> gradle.properties
+      - name: Build Skia for Android 8
+        run: |
+          tools/build_skia.sh compat
+          tools/build_skia.sh compat32
+      - name: Configure release signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_STORE_PASSWORD" ] || [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo "::error::Missing RELEASE_KEYSTORE_BASE64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD secrets"
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > release.keystore
+          {
+            printf 'storeFile=release.keystore\n'
+            printf 'storePassword=%s\n' "$RELEASE_STORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$RELEASE_KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$RELEASE_KEY_PASSWORD"
+          } > signing.properties
+      - name: Build signed Compatible APKs
+        run: ./gradlew :app:assembleCompatRelease :app:assembleCompat32Release --no-daemon
+      - name: Clean up signing files
+        if: always()
+        run: rm -f release.keystore signing.properties
+      - name: Check signed Compatible APK packaging
+        run: python3 tools/apk_check.py --any-signer android/build/outputs/apk/compat/release/app-compat-release.apk android/build/outputs/apk/compat32/release/app-compat32-release.apk
+      - name: Check Compatible native API floor (Android 8+)
+        run: |
+          python3 tools/api_floor.py --min 26 android/build/outputs/apk/compat/release/app-compat-release.apk
+          python3 tools/api_floor.py --abi armeabi-v7a --min 26 android/build/outputs/apk/compat32/release/app-compat32-release.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-compat-apk
+          path: |
+            android/build/outputs/apk/compat/release/*.apk
+            android/build/outputs/apk/compat32/release/*.apk
+            !android/build/outputs/apk/**/release/*-unsigned.apk
+
+  publish-release:
+    needs: [foss-apk, compat-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download signed FOSS APK
+        uses: actions/download-artifact@v4
+        with:
+          name: release-foss-apk
+          path: dist/foss
+      - name: Download signed Compatible APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: release-compat-apk
+          path: dist/compat
+      - name: Prepare release assets and notes
+        shell: bash
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+          TITLE_INPUT: ${{ inputs.title }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${TAG_INPUT:-$REF_NAME}"
+          TITLE="${TITLE_INPUT:-AbsentMotion ReImagined $TAG}"
+
+          FOSS_APK=$(find dist/foss -type f -name '*foss*release*.apk' ! -name '*-unsigned.apk' | head -n 1)
+          COMPAT_ARM64=$(find dist/compat -type f -name '*compat-release*.apk' ! -name '*-unsigned.apk' | head -n 1)
+          COMPAT_ARM32=$(find dist/compat -type f -name '*compat32-release*.apk' ! -name '*-unsigned.apk' | head -n 1)
+
+          for f in "$FOSS_APK" "$COMPAT_ARM64" "$COMPAT_ARM32"; do
+            if [ -z "$f" ] || [ ! -s "$f" ]; then
+              echo "::error::Missing or empty APK asset ($f)"
+              find dist -type f
+              exit 1
+            fi
+          done
+
+          mkdir -p release_out
+          FOSS_NAME="AbsentMotion-ReImagined-${TAG}-foss-arm64.apk"
+          COMPAT64_NAME="AbsentMotion-ReImagined-${TAG}-compat-arm64.apk"
+          COMPAT32_NAME="AbsentMotion-ReImagined-${TAG}-compat-armeabi-v7a.apk"
+
+          cp "$FOSS_APK" "release_out/$FOSS_NAME"
+          cp "$COMPAT_ARM64" "release_out/$COMPAT64_NAME"
+          cp "$COMPAT_ARM32" "release_out/$COMPAT32_NAME"
+          (cd release_out && sha256sum *.apk > SHA256SUMS.txt)
+
+          cat > release_notes.md <<EOF
+          ## AbsentMotion ReImagined (${TAG})
+
+          Paket terpisah (\`app.absentmotion.reimagined\`) sehingga dapat dipasang berdampingan dengan AbsentMotion resmi tanpa bentrok.
+
+          ### Pembaruan Utama
+          - **Hybrid 3D GPU Engine (Fase 1 & 2):** Renderer OpenGL ES 3.0 terintegrasi dengan Hardware 24-bit Z-Buffer, 4x MSAA, pencahayaan per-piksel untuk model 3D (\`.glb\`), komposisi layer planar 3D + partikel dengan oklusi kedalaman nyata, serta cache tekstur plane LRU.
+          - **Efek Particular & Audio Spectrum:** Porting mesin C++/Skia native beserta preset, thumbnail, bantuan, dan terjemahan 25 bahasa.
+          - **Kamera 3D & Tampilan Ruang 3D:** Dukungan 3D Space View (di luar kamera), orbit kamera 360°, acuan ruang Lokal/World, proyeksi kamera sejati untuk partikel, serta perbaikan skala & orientasi kamera.
+          - **Enable XYZ Rotation & Keyframe Per-Sumbu:** Opsi rotasi XYZ di Transform beserta keyframe terpisah untuk masing-masing sumbu posisi & rotasi X/Y/Z.
+          - **Curve Editor Timeline & Peningkatan Editor:** Integrasi editor kurva di timeline serta perbaikan UI/UX lainnya.
+
+          ### Pilihan File APK
+          | Varian | Arsitektur | Minimum Android | File |
+          | --- | --- | --- | --- |
+          | **FOSS** | \`arm64-v8a\` | Android 13 (API 33)+ | \`${FOSS_NAME}\` |
+          | **Compatible** | \`arm64-v8a\` | Android 8.0 (API 26)+ | \`${COMPAT64_NAME}\` |
+          | **Compatible (32-bit)** | \`armeabi-v7a\` | Android 8.0 (API 26)+ | \`${COMPAT32_NAME}\` |
+          EOF
+
+          {
+            echo "TAG=$TAG"
+            echo "TITLE=$TITLE"
+          } >> "$GITHUB_ENV"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release_out/* --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file release_notes.md
+          else
+            EXTRA=""
+            if [ "$PRERELEASE" = "true" ]; then
+              EXTRA="--prerelease"
+            fi
+            gh release create "$TAG" release_out/* --title "$TITLE" --notes-file release_notes.md $EXTRA
+          fi

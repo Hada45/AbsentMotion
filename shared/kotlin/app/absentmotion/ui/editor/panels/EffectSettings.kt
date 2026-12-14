@@ -240,6 +240,16 @@ private fun sectionTitle(key: String): String = when (key) {
     "colorblend" -> stringResource(R.string.effect_section_colorblend)
     "randomization" -> stringResource(R.string.effect_section_randomization)
     "advanced" -> stringResource(R.string.shape_param_advanced)
+    "emitter" -> "Emitter"
+    "velocity" -> "Velocity & Direction"
+    "physics" -> "Physics"
+    "particle" -> "Particle"
+    "shape" -> "Particle Shape"
+    "render" -> "Render"
+    "audio" -> "Audio"
+    "path" -> "Path"
+    "style" -> "Style"
+    "colors" -> "Colors"
     else -> key
 }
 
@@ -258,7 +268,7 @@ internal fun SectionBar(title: String, open: Boolean, on: Boolean?, enabled: Boo
     }
 }
 
-private val PieceEffects = setOf("scatter3d", "fracture3d", "particles")
+private val PieceEffects = setOf("scatter3d", "fracture3d", "particles", "particular")
 
 @Composable
 internal fun MixPiecesRow(state: EditorState, layer: Layer, enabled: Boolean = true) {

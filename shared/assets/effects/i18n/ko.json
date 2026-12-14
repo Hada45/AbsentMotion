@@ -10494,6 +10494,281 @@
      "label": "강도"
     }
    }
+  },
+  "particular": {
+   "name": "Particular",
+   "description": "Closed-form 3D particle system with box or sphere emitter, 3D emitter rotation, directional cone and outwards spray, exponential air drag, turbulence, velocity stretch, per-particle glow, and 8 procedural particle shapes. Choose a preset to start, or adjust each group freely without frame simulation lag.",
+   "params": {
+    "rate": {
+     "label": "Particles / sec"
+    },
+    "preRoll": {
+     "label": "Pre-roll"
+    },
+    "posX": {
+     "label": "Emitter Pos X"
+    },
+    "posY": {
+     "label": "Emitter Pos Y"
+    },
+    "posZ": {
+     "label": "Emitter Pos Z"
+    },
+    "emitterRotX": {
+     "label": "Emitter Rot X"
+    },
+    "emitterRotY": {
+     "label": "Emitter Rot Y"
+    },
+    "emitterRotZ": {
+     "label": "Emitter Rot Z"
+    },
+    "emitterW": {
+     "label": "Emitter Size X"
+    },
+    "emitterH": {
+     "label": "Emitter Size Y"
+    },
+    "emitterD": {
+     "label": "Emitter Size Z"
+    },
+    "emitterSphere": {
+     "label": "Sphere Emitter"
+    },
+    "velocity": {
+     "label": "Velocity"
+    },
+    "velocityRandom": {
+     "label": "Velocity Random"
+    },
+    "dirTilt": {
+     "label": "Direction Tilt"
+    },
+    "dirSpin": {
+     "label": "Direction Spin"
+    },
+    "spread": {
+     "label": "Spread"
+    },
+    "outwards": {
+     "label": "Outwards"
+    },
+    "gravity": {
+     "label": "Gravity"
+    },
+    "windX": {
+     "label": "Wind X"
+    },
+    "windY": {
+     "label": "Wind Y"
+    },
+    "windZ": {
+     "label": "Wind Z"
+    },
+    "drag": {
+     "label": "Air Drag"
+    },
+    "turbulence": {
+     "label": "Turbulence"
+    },
+    "turbSpeed": {
+     "label": "Turbulence Speed"
+    },
+    "life": {
+     "label": "Life"
+    },
+    "lifeRandom": {
+     "label": "Life Random"
+    },
+    "size": {
+     "label": "Size"
+    },
+    "sizeRandom": {
+     "label": "Size Random"
+    },
+    "sizeEnd": {
+     "label": "End Size"
+    },
+    "opacity": {
+     "label": "Opacity"
+    },
+    "fadeIn": {
+     "label": "Fade In"
+    },
+    "fadeOut": {
+     "label": "Fade Out"
+    },
+    "feather": {
+     "label": "Edge Feather"
+    },
+    "glowRadius": {
+     "label": "Glow Radius"
+    },
+    "glowIntensity": {
+     "label": "Glow Intensity"
+    },
+    "stretch": {
+     "label": "Motion Stretch"
+    },
+    "colorStart": {
+     "label": "Start Color"
+    },
+    "colorEnd": {
+     "label": "End Color"
+    },
+    "colorRandom": {
+     "label": "Color Random"
+    },
+    "shape": {
+     "label": "Shape",
+     "options": [
+      "Circle",
+      "Square",
+      "Rounded Square",
+      "Triangle",
+      "Diamond",
+      "Star",
+      "Ring",
+      "Line / Streak"
+     ]
+    },
+    "shapeAspect": {
+     "label": "Aspect X"
+    },
+    "shapeRoundness": {
+     "label": "Roundness"
+    },
+    "starPoints": {
+     "label": "Star Points"
+    },
+    "starInner": {
+     "label": "Star Inner Radius"
+    },
+    "ringThickness": {
+     "label": "Ring Thickness"
+    },
+    "lineThickness": {
+     "label": "Line Thickness"
+    },
+    "particleRotation": {
+     "label": "Rotation"
+    },
+    "rotationRandom": {
+     "label": "Rotation Random"
+    },
+    "rotationSpeed": {
+     "label": "Rotation Speed"
+    },
+    "addMode": {
+     "label": "Add Mode"
+    },
+    "showSource": {
+     "label": "Show Layer"
+    },
+    "seed": {
+     "label": "Random Seed"
+    }
+   },
+   "presets": {
+    "dust": "Dust",
+    "stars": "Stars",
+    "embers": "Embers",
+    "confetti": "Confetti",
+    "rain": "Rain",
+    "snow": "Snow",
+    "fire": "Fire",
+    "fireworks": "Fireworks",
+    "sparks": "Sparks",
+    "bokeh": "Bokeh",
+    "neon-rings": "Neon Rings"
+   }
+  },
+  "audiospectrum": {
+   "name": "Audio Spectrum",
+   "description": "Renders an audio-reactive frequency spectrum (Bars, Line Wave, Dots, or Circular Polar Ring) using a 2048-point Hann-windowed FFT driven by your project audio or video tracks.",
+   "params": {
+    "source": {
+     "label": "Audio Source",
+     "options": [
+      "Auto",
+      "This Layer",
+      "First with Audio"
+     ]
+    },
+    "bands": {
+     "label": "Bands"
+    },
+    "sensitivity": {
+     "label": "Sensitivity"
+    },
+    "smoothing": {
+     "label": "Smoothing"
+    },
+    "startX": {
+     "label": "Start X"
+    },
+    "startY": {
+     "label": "Start Y"
+    },
+    "endX": {
+     "label": "End X"
+    },
+    "endY": {
+     "label": "End Y"
+    },
+    "polar": {
+     "label": "Circular (Polar)"
+    },
+    "display": {
+     "label": "Display",
+     "options": [
+      "Bars",
+      "Line",
+      "Dots"
+     ]
+    },
+    "side": {
+     "label": "Side",
+     "options": [
+      "Side A",
+      "Side B",
+      "Both Sides"
+     ]
+    },
+    "height": {
+     "label": "Max Height"
+    },
+    "thickness": {
+     "label": "Thickness"
+    },
+    "softness": {
+     "label": "Softness"
+    },
+    "composite": {
+     "label": "Composite on Original"
+    },
+    "insideColor": {
+     "label": "Inside Color"
+    },
+    "outsideColor": {
+     "label": "Outside Color"
+    },
+    "hueInterp": {
+     "label": "Hue Cycle"
+    }
+   },
+   "presets": {
+    "classic-bars": "Classic Bars",
+    "mirror": "Mirror",
+    "dense": "Dense",
+    "chunky": "Chunky",
+    "soft-glow": "Soft Glow",
+    "line-wave": "Line Wave",
+    "double-line": "Double Line",
+    "dots": "Dots",
+    "polar-ring": "Polar Ring",
+    "inner-ring": "Inner Ring"
+   }
   }
  }
 }

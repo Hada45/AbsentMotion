@@ -25,6 +25,9 @@ class SkCanvas;
 class SkImageFilter;
 
 namespace am {
+namespace gpu3d {
+struct Pass;
+}
 
 using MediaPictures = std::function<sk_sp<SkImage>(const std::string&, int64_t)>;
 
@@ -165,6 +168,7 @@ struct Sight {
     int run = 0;
     float depth = 0;
     std::vector<depth::Cut> cuts;
+    bool orbit = false;
 };
 
 struct MediaCrop {
@@ -215,8 +219,9 @@ struct Layer {
     std::string label, shape, fillType, outlineShape;
     std::string mediaUri, mediaFillMode;
     MediaCrop mediaCrop;
-    int startTime = 0, endTime = 0;
-    bool hidden = false, video = false, force3d = false, mixPieces = true, alight = false;
+    int startTime = 0, endTime = 0, mediaInTime = 0;
+    float mediaSpeed = 1.0f, mediaGain = 1.0f;
+    bool hidden = false, video = false, mediaLoop = false, force3d = false, mixPieces = true, alight = false;
     Anim location, pivot, scale, rotation, skew, opacity, fillColor, tilt;
     Anim locationX, locationY, locationZ, tiltX, tiltY;
     bool hasLocationX = false, hasLocationY = false, hasLocationZ = false, hasTiltX = false, hasTiltY = false;
@@ -320,6 +325,19 @@ struct PieceView {
     bool tilted = false;
 };
 
+struct SeenWorld {
+    SkM44 eye = SkM44();
+    SkM44 lens = SkM44();
+    SkM44 worldRot = SkM44();
+    SkV3 origin{0, 0, 0};
+    SkPoint pivot{0, 0};
+    SkPoint scale{1, 1};
+    float focal = 1;
+    float orthoDepth = 1;
+    int width = 0, height = 0;
+    bool orthographic = false;
+};
+
 LightSet SceneLights(const std::vector<Layer>& layers, double timeMs);
 SkV3 Illuminate(const LightSet& lights, SkV3 normal, SkV3 position);
 
@@ -378,15 +396,26 @@ struct RepeatSpace {
 
 bool RepeatEffect(const std::string& id);
 bool ParticleEffect(const std::string& id);
+bool ParticularEffect(const std::string& id);
+bool AudioSpectrumEffect(const std::string& id);
 bool HasRepeat(const Layer& layer);
 bool RepeatsAlongPath(const Layer& layer);
 void RepeatCopies(const Layer& layer, double timeMs, const RepeatSpace& space, std::vector<RepeatCopy>* copies);
+
+struct AudioTrack {
+    int64_t layerId = 0;
+    std::string uri;
+    int startTime = 0, endTime = 0, inTime = 0;
+    float speed = 1.0f, gain = 1.0f;
+    bool loop = false, hidden = false, isVideo = false;
+};
 
 struct Scene {
     int width = 0, height = 0, fps = 30, totalTime = 0;
     bool depthOrder = false, pieceOrder = false;
     uint32_t bgColor = 0;
     std::vector<Layer> layers;
+    std::vector<AudioTrack> audioTracks;
     std::map<std::string, int> mediaOrientation;
     std::vector<double> beats;
 
@@ -429,6 +458,7 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
                bool pieces = false);
 bool SeenPlacement(const Layer& layer, double timeMs, Placement* placement, bool flat = false);
 void SeenPieces(const Layer& layer, double timeMs, SkPoint center, const SkM44& orientation, PieceView* view);
+bool SeenWorldView(const Layer& layer, const std::vector<Layer>& siblings, int width, int height, double timeMs, SeenWorld* out);
 bool SeenFlat(const Layer& layer, double timeMs, depth::Flat* flat);
 void SplitSeen(std::vector<Layer>* seen, double timeMs);
 float DepthPerPixel(const Layer& layer, double timeMs);
@@ -471,6 +501,7 @@ struct Model {
 bool SetModelParts(Model* model, std::vector<int> parts, std::vector<int> skinInts, std::vector<float> skinFloats);
 void SetModel(const std::string& uri, std::shared_ptr<const Model> model);
 void DrawModel(SkCanvas* canvas, const Layer& layer, double timeMs, float alpha, const MediaPictures& pictures);
+bool CollectModelGpu3d(const Layer& layer, double timeMs, float alpha, const MediaPictures& pictures, gpu3d::Pass* outPass);
 SkRect ModelBounds(const Layer& layer, double timeMs);
 size_t ModelFaces(const Layer& layer);
 std::vector<float> ModelJoints(const std::vector<Layer>& layers, const Layer& layer, int width, int height, double timeMs, bool depthOrder);
@@ -488,6 +519,7 @@ struct LayerEffects {
     std::function<sk_sp<SkImage>(const sk_sp<SkImage>&, bool)> upload;
     std::function<sk_sp<SkImage>(const std::string&, int64_t, int, float)> past;
     std::function<bool(const Layer&, double, SkPoint*)> turn;
+    std::function<bool(int, int, const std::function<void(SkCanvas*)>&, std::vector<uint8_t>*)> grabPremul;
 };
 void DrawScene(SkCanvas* canvas, const Scene& scene, double timeMs, const MediaPictures& pictures,
                const LayerEffects* effects = nullptr);

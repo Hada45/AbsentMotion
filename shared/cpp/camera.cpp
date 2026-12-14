@@ -125,7 +125,8 @@ bool HasComponent(const Anim& a, size_t component) {
 
 bool Deep(const Layer& l, double timeMs) {
     return std::any_of(l.effects.begin(), l.effects.end(), [&](const LayerEffect& e) {
-        return !e.hidden && ((ParticleEffect(e.id) && e.value("depth", l.localTime(timeMs), 0) >= 0.5f) || e.id == "absent.scatter3d" || e.id == "absent.fracture3d");
+        return !e.hidden && (((ParticleEffect(e.id) && e.value("depth", l.localTime(timeMs), 0) >= 0.5f) ||
+                              ParticularEffect(e.id) || e.id == "absent.scatter3d" || e.id == "absent.fracture3d"));
     });
 }
 
@@ -329,7 +330,7 @@ bool SeenPlacement(const Layer& l, double timeMs, Placement* out, bool flat) {
     if (!s.layers) return false;
     Placement p = EffectivePlacement(*s.layers, *s.layer, timeMs);
     if (l.kind != "camera") {
-        const View v = gSpaceView.enabled ? OrbitView(s.width, s.height, gSpaceView) : (s.camera ? LayerView(*s.layers, *s.camera, s.width, s.height, timeMs, s.depthOrder) : DefaultView(s.width, s.height));
+        const View v = s.orbit ? OrbitView(s.width, s.height, gSpaceView) : (s.camera ? LayerView(*s.layers, *s.camera, s.width, s.height, timeMs, s.depthOrder) : DefaultView(s.width, s.height));
         if (l.projected && !flat) {
             p.space = Space(v, p);
             const float r = 3.14159265f / 180;
@@ -371,7 +372,7 @@ bool SeenFlat(const Layer& l, double timeMs, depth::Flat* out) {
     *out = depth::Flat();
     const Sight& s = l.sight;
     if (!s.layers || !s.layer) return false;
-    const View v = gSpaceView.enabled ? OrbitView(s.width, s.height, gSpaceView) : (s.camera ? LayerView(*s.layers, *s.camera, s.width, s.height, timeMs, s.depthOrder) : DefaultView(s.width, s.height));
+    const View v = s.orbit ? OrbitView(s.width, s.height, gSpaceView) : (s.camera ? LayerView(*s.layers, *s.camera, s.width, s.height, timeMs, s.depthOrder) : DefaultView(s.width, s.height));
     const Seen seen = Look(v, EffectivePlacement(*s.layers, *s.layer, timeMs));
     out->focal = v.focal;
     out->orthographic = v.orthographic;
@@ -492,9 +493,38 @@ void SplitSeen(std::vector<Layer>* seen, double timeMs) {
 float DepthPerPixel(const Layer& l, double timeMs) {
     const Sight& s = l.sight;
     if (!s.layers || !s.layer) return 0;
-    const View v = gSpaceView.enabled ? OrbitView(s.width, s.height, gSpaceView) : (s.camera ? LayerView(*s.layers, *s.camera, s.width, s.height, timeMs, s.depthOrder) : DefaultView(s.width, s.height));
+    const View v = s.orbit ? OrbitView(s.width, s.height, gSpaceView) : (s.camera ? LayerView(*s.layers, *s.camera, s.width, s.height, timeMs, s.depthOrder) : DefaultView(s.width, s.height));
     const float depth = Look(v, EffectivePlacement(*s.layers, *s.layer, timeMs)).depth;
     return (v.orthographic ? std::max(-v.eyeZ, kNearest) : std::max(depth, kNearest)) / v.focal;
+}
+
+bool SeenWorldView(const Layer& l, const std::vector<Layer>& siblings, int width, int height, double timeMs, SeenWorld* out) {
+    if (!out) return false;
+    const Sight& s = l.sight;
+    const bool placed = l.placed && s.layers && s.layer;
+    const int w = placed && s.width > 0 ? s.width : width;
+    const int h = placed && s.height > 0 ? s.height : height;
+    if (w <= 0 || h <= 0) return false;
+    const View v = placed
+        ? (s.orbit ? OrbitView(w, h, gSpaceView)
+                   : (s.camera ? LayerView(*s.layers, *s.camera, w, h, timeMs, s.depthOrder)
+                               : DefaultView(w, h)))
+        : DefaultView(w, h);
+    const Placement p = placed ? EffectivePlacement(*s.layers, *s.layer, timeMs)
+                               : EffectivePlacement(siblings, l, timeMs);
+    const float r = 3.14159265f / 180.0f;
+    out->eye = SkM44::Rotate({0, 0, 1}, -v.rotation * r) * v.tilt * SkM44::Translate(-v.eye.fX, -v.eye.fY, -v.eyeZ);
+    out->lens = Lens(v);
+    out->worldRot = SkM44::Rotate({0, 0, 1}, p.rotation * r) * p.tilt;
+    out->origin = {p.location.fX, p.location.fY, p.z};
+    out->pivot = p.pivot;
+    out->scale = p.scale;
+    out->focal = v.focal;
+    out->orthoDepth = std::max(-v.eyeZ, kNearest);
+    out->width = w;
+    out->height = h;
+    out->orthographic = v.orthographic;
+    return true;
 }
 
 bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top, int fps, double timeMs, bool depthOrder, std::vector<Layer>* seen,
@@ -515,6 +545,11 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
     const View before = camera && !orbit ? LayerView(layers, *camera, width, height, beforeMs, depthOrder) : now;
     const bool smears = camera && !orbit && MotionBlurTune(*camera, camera->localTime(timeMs)) > 0;
     const bool orderDepth = depthOrder || orbit;
+    const bool hasParticularScene = orderDepth && std::any_of(layers.begin(), layers.end(), [&](const Layer& l) {
+        return l.activeAt(timeMs) && std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) {
+            return !e.hidden && ParticularEffect(e.id);
+        });
+    });
 
     std::vector<Layer> copies;
     std::vector<float> depth;
@@ -528,13 +563,17 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
         copy.parent = 0;
         copy.placed = true;
         copy.sight = {&layers, &l, camera, width, height, orderDepth};
+        copy.sight.orbit = orbit;
         float d = 0;
         bool drop = false;
         if (l.kind != "camera") {
             const Seen s = Look(now, p);
             d = s.depth;
-            drop = !s.visible && !(orbit && LayerNearVisible(now, l, p, timeMs));
-            copy.projected = orbit || Solid(l, p) || (camera && now.tilt != SkM44() && Spatial(l, p, timeMs));
+            const bool hasParticular = std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) {
+                return !e.hidden && ParticularEffect(e.id);
+            });
+            drop = !s.visible && !hasParticular && !(orbit && LayerNearVisible(now, l, p, timeMs));
+            copy.projected = orbit || Solid(l, p) || (camera && now.tilt != SkM44() && (hasParticularScene || Spatial(l, p, timeMs)));
             if (camera && !orbit) {
                 SkPoint was = s.location;
                 if (smears) {
@@ -548,7 +587,7 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
         copies.push_back(std::move(copy));
         depth.push_back(d);
         dropped.push_back(drop);
-        if (orderDepth) spatial.push_back(orbit || Spatial(l, p, timeMs));
+        if (orderDepth) spatial.push_back(orbit || hasParticularScene || Spatial(l, p, timeMs));
     }
 
     std::vector<size_t> starts;
@@ -630,6 +669,7 @@ Layer Sighted(const std::vector<Layer>& layers, const Layer& l, int width, int h
     copy.parent = 0;
     copy.placed = true;
     copy.sight = {&layers, &l, camera, width, height, depthOrder || orbit};
+    copy.sight.orbit = orbit;
     copy.projected = orbit || Solid(l, p) || (camera && now.tilt != SkM44() && Spatial(l, p, timeMs));
     return copy;
 }

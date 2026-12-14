@@ -10494,6 +10494,281 @@
      "label": "Kekuatan"
     }
    }
+  },
+  "particular": {
+   "name": "Particular",
+   "description": "Sistem partikel 3D stateless dengan emitter kotak atau bola, rotasi emitter 3D, arah kerucut dan keluar, hambat udara eksponensial, turbulensi, peregangan gerak, glow partikel, serta 8 bentuk partikel prosedural.",
+   "params": {
+    "rate": {
+     "label": "Partikel / detik"
+    },
+    "preRoll": {
+     "label": "Pre-roll"
+    },
+    "posX": {
+     "label": "Posisi Emitter X"
+    },
+    "posY": {
+     "label": "Posisi Emitter Y"
+    },
+    "posZ": {
+     "label": "Posisi Emitter Z"
+    },
+    "emitterRotX": {
+     "label": "Rotasi Emitter X"
+    },
+    "emitterRotY": {
+     "label": "Rotasi Emitter Y"
+    },
+    "emitterRotZ": {
+     "label": "Rotasi Emitter Z"
+    },
+    "emitterW": {
+     "label": "Ukuran Emitter X"
+    },
+    "emitterH": {
+     "label": "Ukuran Emitter Y"
+    },
+    "emitterD": {
+     "label": "Ukuran Emitter Z"
+    },
+    "emitterSphere": {
+     "label": "Emitter Bola"
+    },
+    "velocity": {
+     "label": "Kecepatan"
+    },
+    "velocityRandom": {
+     "label": "Acak Kecepatan"
+    },
+    "dirTilt": {
+     "label": "Kemiringan Arah"
+    },
+    "dirSpin": {
+     "label": "Putaran Arah"
+    },
+    "spread": {
+     "label": "Sebaran"
+    },
+    "outwards": {
+     "label": "Ke Luar"
+    },
+    "gravity": {
+     "label": "Gravitasi"
+    },
+    "windX": {
+     "label": "Angin X"
+    },
+    "windY": {
+     "label": "Angin Y"
+    },
+    "windZ": {
+     "label": "Angin Z"
+    },
+    "drag": {
+     "label": "Hambatan Udara"
+    },
+    "turbulence": {
+     "label": "Turbulensi"
+    },
+    "turbSpeed": {
+     "label": "Kecepatan Turbulensi"
+    },
+    "life": {
+     "label": "Umur"
+    },
+    "lifeRandom": {
+     "label": "Acak Umur"
+    },
+    "size": {
+     "label": "Ukuran"
+    },
+    "sizeRandom": {
+     "label": "Acak Ukuran"
+    },
+    "sizeEnd": {
+     "label": "Ukuran Akhir"
+    },
+    "opacity": {
+     "label": "Opasitas"
+    },
+    "fadeIn": {
+     "label": "Fade In"
+    },
+    "fadeOut": {
+     "label": "Fade Out"
+    },
+    "feather": {
+     "label": "Kelembutan Tepi"
+    },
+    "glowRadius": {
+     "label": "Radius Glow"
+    },
+    "glowIntensity": {
+     "label": "Intensitas Glow"
+    },
+    "stretch": {
+     "label": "Peregangan Gerak"
+    },
+    "colorStart": {
+     "label": "Warna Awal"
+    },
+    "colorEnd": {
+     "label": "Warna Akhir"
+    },
+    "colorRandom": {
+     "label": "Acak Warna"
+    },
+    "shape": {
+     "label": "Bentuk",
+     "options": [
+      "Lingkaran",
+      "Persegi",
+      "Persegi Membulat",
+      "Segitiga",
+      "Berlian",
+      "Bintang",
+      "Cincin",
+      "Garis / Kilatan"
+     ]
+    },
+    "shapeAspect": {
+     "label": "Aspek X"
+    },
+    "shapeRoundness": {
+     "label": "Kelengkungan"
+    },
+    "starPoints": {
+     "label": "Ujung Bintang"
+    },
+    "starInner": {
+     "label": "Radius Dalam Bintang"
+    },
+    "ringThickness": {
+     "label": "Ketebalan Cincin"
+    },
+    "lineThickness": {
+     "label": "Ketebalan Garis"
+    },
+    "particleRotation": {
+     "label": "Rotasi"
+    },
+    "rotationRandom": {
+     "label": "Acak Rotasi"
+    },
+    "rotationSpeed": {
+     "label": "Kecepatan Rotasi"
+    },
+    "addMode": {
+     "label": "Mode Aditif"
+    },
+    "showSource": {
+     "label": "Tampilkan Layer"
+    },
+    "seed": {
+     "label": "Benih Acak"
+    }
+   },
+   "presets": {
+    "dust": "Debu",
+    "stars": "Bintang",
+    "embers": "Bara Api",
+    "confetti": "Konfeti",
+    "rain": "Hujan",
+    "snow": "Salju",
+    "fire": "Api",
+    "fireworks": "Kembang Api",
+    "sparks": "Percikan",
+    "bokeh": "Bokeh",
+    "neon-rings": "Cincin Neon"
+   }
+  },
+  "audiospectrum": {
+   "name": "Audio Spectrum",
+   "description": "Menampilkan visualisasi spektrum frekuensi audio reaktif (Batang, Garis, Titik, atau Cincin Melingkar) menggunakan FFT 2048-titik berjendela Hann dari trek audio atau video proyek Anda.",
+   "params": {
+    "source": {
+     "label": "Sumber Suara",
+     "options": [
+      "Otomatis",
+      "Layer Ini",
+      "Pertama dengan Audio"
+     ]
+    },
+    "bands": {
+     "label": "Jumlah Band"
+    },
+    "sensitivity": {
+     "label": "Sensitivitas"
+    },
+    "smoothing": {
+     "label": "Penghalusan"
+    },
+    "startX": {
+     "label": "Titik Awal X"
+    },
+    "startY": {
+     "label": "Titik Awal Y"
+    },
+    "endX": {
+     "label": "Titik Akhir X"
+    },
+    "endY": {
+     "label": "Titik Akhir Y"
+    },
+    "polar": {
+     "label": "Melingkar (Polar)"
+    },
+    "display": {
+     "label": "Tampilan",
+     "options": [
+      "Batang",
+      "Garis",
+      "Titik"
+     ]
+    },
+    "side": {
+     "label": "Sisi",
+     "options": [
+      "Sisi A",
+      "Sisi B",
+      "Kedua Sisi"
+     ]
+    },
+    "height": {
+     "label": "Tinggi Maksimal"
+    },
+    "thickness": {
+     "label": "Ketebalan"
+    },
+    "softness": {
+     "label": "Kelembutan"
+    },
+    "composite": {
+     "label": "Gabung dengan Layer Asli"
+    },
+    "insideColor": {
+     "label": "Warna Dalam"
+    },
+    "outsideColor": {
+     "label": "Warna Luar"
+    },
+    "hueInterp": {
+     "label": "Putaran Hue"
+    }
+   },
+   "presets": {
+    "classic-bars": "Batang Klasik",
+    "mirror": "Simetris",
+    "dense": "Rapat",
+    "chunky": "Tebal",
+    "soft-glow": "Glow Lembut",
+    "line-wave": "Gelombang Garis",
+    "double-line": "Garis Ganda",
+    "dots": "Titik",
+    "polar-ring": "Cincin Polar",
+    "inner-ring": "Cincin Dalam"
+   }
   }
  }
 }

@@ -39,7 +39,10 @@
 #include "include/pathops/SkPathOps.h"
 #include "depth.h"
 #include "drawing.h"
+#include "gpu3d.h"
 #include "particles.h"
+#include "particular.h"
+#include "audiospectrum.h"
 #include "pieces3d.h"
 #include "scene.h"
 #include "text.h"
@@ -704,6 +707,12 @@ void DrawGroup(SkCanvas* canvas, const Layer& l, double timeMs, const MediaPictu
                 }
                 std::sort(scene.beats.begin(), scene.beats.end());
                 scene.beats.erase(std::unique(scene.beats.begin(), scene.beats.end()), scene.beats.end());
+                for (AudioTrack tr : previous->audioTracks) {
+                    const int shift = group.startTime - group.retiming.cut;
+                    tr.startTime -= shift;
+                    tr.endTime -= shift;
+                    scene.audioTracks.push_back(std::move(tr));
+                }
             }
             gScene = &scene;
             gGroupDepth++;
@@ -1003,8 +1012,10 @@ void ReleaseLayers(SkCanvas* canvas) {
 }
 
 const char* const kParticles = "absent.particles";
+const char* const kParticular = "absent.particular";
+const char* const kAudioSpectrum = "absent.audiospectrum";
 
-bool Emits(const LayerEffect& e) { return !e.hidden && e.id == kParticles; }
+bool Emits(const LayerEffect& e) { return !e.hidden && (e.id == kParticles || e.id == kParticular || e.id == kAudioSpectrum); }
 
 float Setting(const LayerEffect& e, const char* name, float t, float fallback, int i = 0) {
     const Property* p = e.prop(name);
@@ -1375,7 +1386,13 @@ void DrawContent(SkCanvas* canvas, const std::vector<Layer>& siblings, const Lay
             if (!l.effects[i].hidden && l.effects[i].id == "absent.backdrop") lift = (int)i;
         }
     }
-    const bool alone = emits && std::any_of(l.effects.begin(), l.effects.end(), [&](const LayerEffect& e) { return Emits(e) && order(e) == 2; });
+    const bool alone = emits && std::any_of(l.effects.begin(), l.effects.end(), [&](const LayerEffect& e) {
+        if (!Emits(e)) return false;
+        if (e.id == kParticles) return order(e) == 2;
+        if (e.id == kParticular) return !particular::ShowSource(e, t);
+        if (e.id == kAudioSpectrum) return !audiospectrum::Composite(e, t);
+        return false;
+    });
     SkMatrix flat, projection, unproject;
     Placement facing;
     const bool onPlane = effects && l.projected && l.kind != "model" && !copies && !emits && !gEffects->lifted(l) && !gEffects->behind(l) &&
@@ -1492,10 +1509,21 @@ void DrawContent(SkCanvas* canvas, const std::vector<Layer>& siblings, const Lay
             own(c);
             collector->picture(recorder.finishRecordingAsPicture(), SkMatrix::I(), collector->depth);
         };
+        const auto drawOverlay = [&](const LayerEffect& e) {
+            if (e.id == kParticles) {
+                DrawParticles(canvas, siblings, l, e, timeMs, t, m, path, alpha, pictures);
+            } else if (e.id == kParticular) {
+                particular::Draw(canvas, gScene, siblings, l, e, timeMs, t, path.getBounds(), alpha);
+            } else if (e.id == kAudioSpectrum) {
+                audiospectrum::Draw(canvas, gScene, l, e, timeMs, t, m, path.getBounds(), alpha);
+            }
+        };
         const auto pass = [&](bool behind) {
             for (size_t i = 0; i < l.effects.size(); i++) {
                 const LayerEffect& e = l.effects[i];
-                if (Emits(e) && (lift < 0 || (int)i < lift) && (order(e) == 1) == behind) DrawParticles(canvas, siblings, l, e, timeMs, t, m, path, alpha, pictures);
+                if (!Emits(e) || !(lift < 0 || (int)i < lift)) continue;
+                const bool isBehind = e.id == kParticles && order(e) == 1;
+                if (isBehind == behind) drawOverlay(e);
             }
         };
         pass(true);
@@ -1517,9 +1545,15 @@ void DrawContent(SkCanvas* canvas, const std::vector<Layer>& siblings, const Lay
         for (size_t i = (size_t)lift + 1; i < l.effects.size(); i++) {
             const LayerEffect& e = l.effects[i];
             if (!Emits(e)) continue;
-            const bool behind = order(e) == 1;
+            const bool behind = e.id == kParticles && order(e) == 1;
             if (behind) canvas->saveLayer(nullptr, &beneath);
-            DrawParticles(canvas, siblings, l, e, timeMs, t, m, path, alpha, pictures);
+            if (e.id == kParticles) {
+                DrawParticles(canvas, siblings, l, e, timeMs, t, m, path, alpha, pictures);
+            } else if (e.id == kParticular) {
+                particular::Draw(canvas, gScene, siblings, l, e, timeMs, t, path.getBounds(), alpha);
+            } else if (e.id == kAudioSpectrum) {
+                audiospectrum::Draw(canvas, gScene, l, e, timeMs, t, m, path.getBounds(), alpha);
+            }
             if (behind) canvas->restore();
         }
     };
@@ -1675,7 +1709,7 @@ float Reach(const std::vector<Layer>& siblings, const Layer& l, double timeMs, d
 bool Changing(const LayerEffect& e) {
     if (e.hidden) return false;
     if (e.id == "absent.shutterblur" || e.id == "absent.motionblur" || e.id == "absent.echo" || e.id == "absent.videofeedback") return false;
-    return MotionEffect(e.id) || RepeatEffect(e.id) || TextEffect(e.id) || DrawingEffect(e.id) || e.id == kParticles;
+    return MotionEffect(e.id) || RepeatEffect(e.id) || TextEffect(e.id) || DrawingEffect(e.id) || e.id == kParticles || e.id == kParticular || e.id == kAudioSpectrum;
 }
 
 bool SteadyPlacement(const std::vector<Layer>& siblings, const Layer& l, double from, double to, int depth) {
@@ -2236,6 +2270,8 @@ int64_t LayerWork() { return gWork.load(std::memory_order_relaxed); }
 void NoteWork() { gWork.fetch_add(1, std::memory_order_relaxed); }
 
 bool ParticleEffect(const std::string& id) { return id == kParticles; }
+bool ParticularEffect(const std::string& id) { return id == kParticular; }
+bool AudioSpectrumEffect(const std::string& id) { return id == kAudioSpectrum; }
 
 void SetLayerEffects(const LayerEffects* effects, const Scene* scene, bool world) {
     gEffects = effects;
@@ -2680,8 +2716,13 @@ bool Mixable(const std::vector<Layer>& layers, const Layer& l, double timeMs) {
         if (pieces3d::IsEffect(e.id)) last = (int)k;
         if (Emits(e)) {
             emits = true;
-            deep = deep || Setting(e, "depth", t, 0) >= 0.5f;
-            tinted = tinted || std::lround(Setting(e, "blend", t, 0)) != 0;
+            if (e.id == kParticular) {
+                deep = true;
+                tinted = tinted || Setting(e, "addMode", t, 1.0f) >= 0.5f;
+            } else if (e.id == kParticles) {
+                deep = deep || Setting(e, "depth", t, 0) >= 0.5f;
+                tinted = tinted || std::lround(Setting(e, "blend", t, 0)) != 0;
+            }
         }
     }
     if (last >= 0) {
@@ -2694,6 +2735,314 @@ bool Mixable(const std::vector<Layer>& layers, const Layer& l, double timeMs) {
     if (effects) return false;
     if (emits) return deep && (IsNormal(l.blending) || !tinted);
     return l.kind == "model";
+}
+
+bool CanGpu3dLayer(const std::vector<Layer>& layers, const Layer& l, double timeMs) {
+    if (!l.mixPieces || l.kind == "embedScene" || HasRepeat(l)) return false;
+    if (!l.placed || !l.sight.layers || !l.sight.layer) return false;
+    Echo echo;
+    ShutterBlur shutter;
+    if (EchoOf(l, timeMs, &echo) || ShutterBlurOf(l, timeMs, &shutter)) return false;
+    const std::string& bid = CanonicalBlend(l.blending);
+    if (!IsNormal(bid) && bid != "linear-dodge" && bid != "plus" && bid != "screen") return false;
+    const bool effects = EffectsApply(layers, l);
+    if (l.kind == "model" && effects) return false;
+    if (effects && (gEffects->lifted(l) || gEffects->behind(l) || (gEffects->spills && gEffects->spills(l, timeMs)))) return false;
+    if (SeesPrevious(layers, l)) return false;
+    for (const LayerEffect& e : l.effects) {
+        if (e.hidden) continue;
+        if (pieces3d::IsEffect(e.id) || e.id == kParticles || e.id == "absent.videofeedback") return false;
+    }
+    return true;
+}
+
+uint64_t MixHash64(uint64_t h, uint64_t x) {
+    h ^= x + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+    return h;
+}
+
+bool DrawRunGpu3d(SkCanvas* canvas, const std::vector<Layer>& layers, size_t start, size_t runEnd, double timeMs,
+                  const MediaPictures& pictures) {
+    if (!gpu3d::Available(canvas)) return false;
+
+    const auto after = [&](size_t i) {
+        size_t end = i + 1;
+        while (end < layers.size() && layers[end].clippingMask) end++;
+        return end;
+    };
+
+    int planeCount = 0;
+    int meshCount = 0;
+    int particularLayerCount = 0;
+    const Layer* firstVisual = nullptr;
+
+    for (size_t i = start; i < runEnd;) {
+        const Layer& l = layers[i];
+        const size_t end = after(i);
+        const bool idle = l.kind == "camera" || l.kind == "nullobj" || l.kind == "light";
+        if (idle) {
+            i = end;
+            continue;
+        }
+        if (end != i + 1) return false;
+        if (!l.activeAt(timeMs)) {
+            i = end;
+            continue;
+        }
+        if (!CanGpu3dLayer(layers, l, timeMs)) return false;
+        const float t = l.localTime(timeMs);
+        const float opacity = std::clamp(l.opacity.get(0, t, 1) * MotionOpacity(l, timeMs), 0.0f, 1.0f);
+        if (!(opacity > 0.001f) || !HasMediaPicture(layers, l, timeMs, pictures)) {
+            i = end;
+            continue;
+        }
+        if (l.kind == "model") {
+            meshCount++;
+            if (!firstVisual) firstVisual = &l;
+            i = end;
+            continue;
+        }
+        bool hasPart = false;
+        bool partHidesSource = false;
+        bool hasSpectrum = false;
+        for (const LayerEffect& e : l.effects) {
+            if (e.hidden) continue;
+            if (e.id == kParticular) {
+                hasPart = true;
+                if (!particular::ShowSource(e, t)) partHidesSource = true;
+            } else if (e.id == kAudioSpectrum) {
+                hasSpectrum = true;
+                if (!audiospectrum::Composite(e, t)) partHidesSource = true;
+            }
+        }
+        if (hasPart) particularLayerCount++;
+        if (!partHidesSource || hasSpectrum) planeCount++;
+        if (!firstVisual) firstVisual = &l;
+        i = end;
+    }
+
+    const int activeVisual = planeCount + meshCount + particularLayerCount;
+    if (!firstVisual || (meshCount == 0 && activeVisual < 2)) return false;
+
+    SeenWorld camWv;
+    if (!SeenWorldView(*firstVisual, layers, gScene ? gScene->width : 0, gScene ? gScene->height : 0, timeMs, &camWv)) {
+        return false;
+    }
+
+    gpu3d::Pass pass;
+    pass.camera.eye = camWv.eye;
+    pass.camera.focal = camWv.focal;
+    pass.camera.orthoDepth = camWv.orthoDepth;
+    pass.camera.width = camWv.width;
+    pass.camera.height = camWv.height;
+    pass.camera.orthographic = camWv.orthographic;
+
+    const SkRect clipBounds = canvas->getLocalClipBounds();
+    const float devScale = std::max(canvas->getTotalMatrix().getMaxScale(), 1.0f);
+    const bool directGl = gpu3d::WantsDirectGl(canvas);
+    const uint64_t sceneVer = gpu3d::SceneVersion();
+
+    for (size_t i = start; i < runEnd; i++) {
+        const Layer& l = layers[i];
+        if (l.kind == "camera" || l.kind == "nullobj" || l.kind == "light" || !l.activeAt(timeMs)) continue;
+        const float t = l.localTime(timeMs);
+        const float opacity = std::clamp(l.opacity.get(0, t, 1) * MotionOpacity(l, timeMs), 0.0f, 1.0f);
+        if (!(opacity > 0.001f) || !HasMediaPicture(layers, l, timeMs, pictures)) continue;
+
+        if (l.kind == "model") {
+            const size_t beforeCount = pass.meshes.size();
+            if (!CollectModelGpu3d(l, timeMs, opacity, pictures, &pass)) return false;
+            const std::string& bid = CanonicalBlend(l.blending);
+            const int mBlend = (bid == "linear-dodge" || bid == "plus") ? 1 : (bid == "screen" ? 2 : 0);
+            for (size_t m = beforeCount; m < pass.meshes.size(); m++) {
+                pass.meshes[m].blend = mBlend;
+            }
+            continue;
+        }
+
+        const SkPath path = BodyPath(l, t);
+        const SkRect rawBox = path.getBounds();
+
+        bool alone = false;
+        for (const LayerEffect& e : l.effects) {
+            if (e.hidden) continue;
+            if (e.id == kParticular) {
+                particular::CollectGpu3d(gScene, layers, l, e, timeMs, t, rawBox, opacity, clipBounds, &pass);
+                if (!particular::ShowSource(e, t)) alone = true;
+            } else if (e.id == kAudioSpectrum && !audiospectrum::Composite(e, t)) {
+                alone = true;
+            }
+        }
+        if (alone) continue;
+        if (rawBox.isEmpty() || !rawBox.isFinite()) continue;
+
+        const bool effects = EffectsApply(layers, l);
+        float pad = 2.0f;
+        if (l.stroke.present && l.stroke.enabled) {
+            pad = std::max(pad, l.stroke.size.get(0, t, 0) * std::max(l.stroke.endSize, 1.0f) * 3.0f + 2.0f);
+        }
+        for (const Edge& edge : l.borders) {
+            if (edge.enabled) pad = std::max(pad, edge.size.get(0, t, 4) + 2.0f);
+        }
+        if (ShadowOn(l)) {
+            pad = std::max(pad, std::max(l.shadow.size.get(0, t, 4), 0.0f) * 2.0f +
+                                    std::fabs(l.shadow.offset.get(0, t, 3)) +
+                                    std::fabs(l.shadow.offset.get(1, t, 3)) + 2.0f);
+        }
+        if (effects && gEffects->reach) {
+            pad = std::max(pad, gEffects->reach(l, timeMs));
+        }
+        const SkRect padded = rawBox.makeOutset(pad, pad);
+        if (padded.isEmpty() || !padded.isFinite()) continue;
+
+        const Placement wp = EffectivePlacement(*l.sight.layers, *l.sight.layer, timeMs);
+        SkMatrix local;
+        local.setSkew(tanf(l.skew.get(0, t, 0)), tanf(l.skew.get(1, t, 0)));
+        local.preScale(wp.scale.fX, wp.scale.fY);
+        local.preTranslate(-wp.pivot.fX, -wp.pivot.fY);
+
+        SkPoint localCorners[4];
+        padded.toQuad(localCorners);
+        local.mapPoints({localCorners, 4});
+
+        const float r = 3.14159265f / 180.0f;
+        const SkM44 worldMat = SkM44::Translate(wp.location.fX, wp.location.fY, wp.z) *
+                               SkM44::Rotate({0, 0, 1}, wp.rotation * r) * wp.tilt;
+
+        gpu3d::Plane plane;
+        for (int c = 0; c < 4; c++) {
+            const SkV4 w4 = worldMat.map(localCorners[c].fX, localCorners[c].fY, 0.0f, 1.0f);
+            plane.corners[c] = {w4.x, w4.y, w4.z};
+        }
+        const SkPoint centerPt = local.mapPoint(padded.center());
+        const SkV4 wc = worldMat.map(centerPt.fX, centerPt.fY, 0.0f, 1.0f);
+        const SkV4 ec = pass.camera.eye.map(wc.x, wc.y, wc.z, 1.0f);
+        plane.centerDepth = ec.z;
+        plane.opacity = opacity;
+
+        const std::string& bid = CanonicalBlend(l.blending);
+        plane.blend = (bid == "linear-dodge" || bid == "plus") ? 1 : (bid == "screen" ? 2 : 0);
+
+        const float depthForScale = pass.camera.orthographic ? pass.camera.orthoDepth : std::max(ec.z, 1.0f);
+        const float persp = pass.camera.focal / std::max(depthForScale, 1.0f);
+        const float approxScreenW = std::fabs(padded.width() * wp.scale.fX) * persp * devScale;
+        const float approxScreenH = std::fabs(padded.height() * wp.scale.fY) * persp * devScale;
+        const float ratio = std::max(approxScreenW / std::max(padded.width(), 1.0f),
+                                     approxScreenH / std::max(padded.height(), 1.0f));
+        const float capScale = std::min(std::max(ratio, 0.25f), 1536.0f / std::max({padded.width(), padded.height(), 1.0f}));
+        const int rawW = std::clamp((int)std::ceil(padded.width() * capScale), 2, 1536);
+        const int rawH = std::clamp((int)std::ceil(padded.height() * capScale), 2, 1536);
+        const int texW = directGl ? rawW : std::clamp(((rawW + 63) / 64) * 64, 64, 1536);
+        const int texH = directGl ? rawH : std::clamp(((rawH + 63) / 64) * 64, 64, 1536);
+        plane.texW = texW;
+        plane.texH = texH;
+
+        const bool hasBorder = std::any_of(l.borders.begin(), l.borders.end(), [](const Edge& e) { return e.enabled; });
+        const bool hasSpectrum = std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) {
+            return !e.hidden && e.id == kAudioSpectrum;
+        });
+        const bool simpleBody = !effects && !hasBorder && !ShadowOn(l) && !hasSpectrum;
+
+        uint64_t cacheKey = 0;
+        if (!directGl) {
+            cacheKey = MixHash64(0x517cc1b727220a95ull, sceneVer);
+            cacheKey = MixHash64(cacheKey, (uint64_t)l.id);
+            cacheKey = MixHash64(cacheKey, (uint64_t)texW);
+            cacheKey = MixHash64(cacheKey, (uint64_t)texH);
+            cacheKey = MixHash64(cacheKey, (uint64_t)std::llround(padded.left() * 100.0f));
+            cacheKey = MixHash64(cacheKey, (uint64_t)std::llround(padded.top() * 100.0f));
+            cacheKey = MixHash64(cacheKey, (uint64_t)std::llround(padded.width() * 100.0f));
+            cacheKey = MixHash64(cacheKey, (uint64_t)std::llround(padded.height() * 100.0f));
+            uint64_t mediaId = 0;
+            if (l.fillType == "media") {
+                if (auto pic = pictures(l.mediaUri, l.id)) mediaId = pic->uniqueID();
+            }
+            cacheKey = MixHash64(cacheKey, mediaId);
+            const bool propAnim = std::any_of(l.props.begin(), l.props.end(), [](const Property& pr) {
+                return !pr.anim.keys.empty() || pr.anim.hasLead;
+            });
+            const bool timeVarying = effects || hasBorder || ShadowOn(l) || hasSpectrum || l.text || propAnim ||
+                                     !l.fillColor.keys.empty() || !l.frame.keys.empty() ||
+                                     (l.stroke.enabled && (!l.stroke.size.keys.empty() || !l.stroke.color.keys.empty() || l.stroke.size.hasLead || l.stroke.color.hasLead));
+            if (timeVarying) {
+                cacheKey = MixHash64(cacheKey, (uint64_t)std::llround(l.steppedMs(timeMs)));
+            }
+            if (cacheKey == 0) cacheKey = 1;
+            plane.cacheKey = cacheKey;
+            if (gpu3d::HasCachedPlane(canvas, cacheKey)) {
+                if (EffectsApply(layers, l)) Pulse();
+                pass.planes.push_back(std::move(plane));
+                continue;
+            }
+        }
+
+        auto drawFlat = [&](SkCanvas* c) {
+            c->save();
+            c->scale((float)texW / padded.width(), (float)texH / padded.height());
+            c->translate(-padded.left(), -padded.top());
+            if (simpleBody) {
+                DrawBody(c, l, timeMs, t, SkMatrix::I(), path, 1.0f, pictures, false);
+            } else {
+                Layer flat = l;
+                flat.parent = 0;
+                flat.placed = false;
+                flat.projected = false;
+                flat.sight = Sight();
+                flat.location = Anim();
+                flat.locationX = Anim();
+                flat.locationY = Anim();
+                flat.locationZ = Anim();
+                flat.hasLocationX = flat.hasLocationY = flat.hasLocationZ = false;
+                flat.pivot = Anim();
+                flat.rotation = Anim();
+                flat.skew = Anim();
+                flat.tilt = Anim();
+                flat.tiltX = Anim();
+                flat.tiltY = Anim();
+                flat.hasTiltX = flat.hasTiltY = false;
+                flat.scale = Anim();
+                flat.scale.value = {1.0f, 1.0f};
+                flat.opacity = Anim();
+                flat.opacity.value = {1.0f};
+                flat.blending.clear();
+                flat.effects.erase(std::remove_if(flat.effects.begin(), flat.effects.end(), [](const LayerEffect& e) {
+                    return e.hidden || MotionEffect(e.id) || e.id == kParticles || e.id == kParticular;
+                }), flat.effects.end());
+
+                std::vector<Layer> one{std::move(flat)};
+                const std::vector<Layer>* prevList = gEffectList;
+                gEffectList = &one;
+                DrawOne(c, one, one[0], timeMs, pictures, Override());
+                gEffectList = prevList;
+            }
+            c->restore();
+        };
+
+        if (directGl) {
+            const SkImageInfo info = SkImageInfo::Make(texW, texH, kRGBA_8888_SkColorType, kPremul_SkAlphaType, SkColorSpace::MakeSRGB());
+            sk_sp<SkSurface> surf = canvas->makeSurface(info);
+            if (!surf) return false;
+            surf->getCanvas()->clear(SK_ColorTRANSPARENT);
+            drawFlat(surf->getCanvas());
+            plane.glImage = surf->makeImageSnapshot();
+            if (!plane.glImage) return false;
+        } else if (gEffects && gEffects->grabPremul) {
+            if (!gEffects->grabPremul(texW, texH, drawFlat, &plane.pixels)) return false;
+        } else {
+            const SkImageInfo info = SkImageInfo::Make(texW, texH, kRGBA_8888_SkColorType, kPremul_SkAlphaType, SkColorSpace::MakeSRGB());
+            sk_sp<SkSurface> surf = SkSurfaces::Raster(info);
+            if (!surf) return false;
+            surf->getCanvas()->clear(SK_ColorTRANSPARENT);
+            drawFlat(surf->getCanvas());
+            plane.pixels.resize((size_t)texW * texH * 4);
+            if (!surf->readPixels(info, plane.pixels.data(), (size_t)texW * 4, 0, 0)) return false;
+        }
+
+        if (EffectsApply(layers, l)) Pulse();
+        pass.planes.push_back(std::move(plane));
+    }
+
+    return gpu3d::Render(canvas, pass);
 }
 
 void Collect(SkCanvas* canvas, const std::vector<Layer>& layers, const Layer& l, double timeMs, const MediaPictures& pictures, depth::Pass* pass) {
@@ -2718,7 +3067,13 @@ void DrawList(SkCanvas* canvas, const std::vector<Layer>& listed, int width, int
               const MediaPictures& pictures) {
     std::vector<Layer> inherited, storage;
     const std::vector<Layer>& source = InheritEffects(listed, &inherited) ? inherited : listed;
-    const bool pieces = gScene && gScene->depthOrder && gScene->pieceOrder;
+    const bool hasParticular = std::any_of(source.begin(), source.end(), [&](const Layer& l) {
+        return l.activeAt(timeMs) && std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) {
+            return !e.hidden && ParticularEffect(e.id);
+        });
+    });
+    const bool orderDepth = (top && SpaceViewOn()) || (gScene && gScene->depthOrder);
+    const bool pieces = (gScene && gScene->depthOrder && gScene->pieceOrder) || (orderDepth && (hasParticular || gpu3d::IsEnabled()));
     const bool seen = SeeLayers(source, width, height, top, gScene ? gScene->fps : 30, timeMs, gScene && gScene->depthOrder, &storage, pieces);
     if (seen) FaceForward(&storage);
     if (seen && !pieces) SplitSeen(&storage, timeMs);
@@ -2783,9 +3138,20 @@ void DrawList(SkCanvas* canvas, const std::vector<Layer>& listed, int width, int
             i = end;
             continue;
         }
-        depth::Pass pass;
         const int run = layers[i].sight.run;
-        for (size_t end; i < layers.size(); i = end) {
+        size_t runEnd = i;
+        for (size_t end; runEnd < layers.size(); runEnd = end) {
+            const Layer& l = layers[runEnd];
+            const bool idle = l.kind == "camera" || l.kind == "nullobj" || l.kind == "light";
+            if (!idle && l.sight.run != run) break;
+            end = after(runEnd);
+        }
+        if (DrawRunGpu3d(canvas, layers, i, runEnd, timeMs, pictures)) {
+            i = runEnd;
+            continue;
+        }
+        depth::Pass pass;
+        for (size_t end; i < runEnd; i = end) {
             const Layer& l = layers[i];
             const bool idle = l.kind == "camera" || l.kind == "nullobj" || l.kind == "light";
             if (!idle && l.sight.run != run) break;
