@@ -2864,16 +2864,17 @@ bool DrawRunGpu3d(SkCanvas* canvas, const std::vector<Layer>& layers, size_t sta
         const SkRect rawBox = path.getBounds();
 
         bool alone = false;
+        bool hasSpectrum = false;
         for (const LayerEffect& e : l.effects) {
             if (e.hidden) continue;
             if (e.id == kParticular) {
                 particular::CollectGpu3d(gScene, layers, l, e, timeMs, t, rawBox, opacity, clipBounds, &pass);
                 if (!particular::ShowSource(e, t)) alone = true;
-            } else if (e.id == kAudioSpectrum && !audiospectrum::Composite(e, t)) {
-                alone = true;
+            } else if (e.id == kAudioSpectrum) {
+                hasSpectrum = true;
             }
         }
-        if (alone) continue;
+        if (alone && !hasSpectrum) continue;
         if (rawBox.isEmpty() || !rawBox.isFinite()) continue;
 
         const bool effects = EffectsApply(layers, l);
@@ -2891,6 +2892,13 @@ bool DrawRunGpu3d(SkCanvas* canvas, const std::vector<Layer>& layers, size_t sta
         }
         if (effects && gEffects->reach) {
             pad = std::max(pad, gEffects->reach(l, timeMs));
+        }
+        if (hasSpectrum) {
+            for (const LayerEffect& e : l.effects) {
+                if (!e.hidden && e.id == kAudioSpectrum) {
+                    pad = std::max(pad, audiospectrum::Reach(e, t));
+                }
+            }
         }
         const SkRect padded = rawBox.makeOutset(pad, pad);
         if (padded.isEmpty() || !padded.isFinite()) continue;
@@ -2938,9 +2946,6 @@ bool DrawRunGpu3d(SkCanvas* canvas, const std::vector<Layer>& layers, size_t sta
         plane.texH = texH;
 
         const bool hasBorder = std::any_of(l.borders.begin(), l.borders.end(), [](const Edge& e) { return e.enabled; });
-        const bool hasSpectrum = std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) {
-            return !e.hidden && e.id == kAudioSpectrum;
-        });
         const bool simpleBody = !effects && !hasBorder && !ShadowOn(l) && !hasSpectrum;
 
         uint64_t cacheKey = 0;

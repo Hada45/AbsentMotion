@@ -17,6 +17,7 @@
 #include "easing.h"
 #include "engine.h"
 #include "gl_yuv.h"
+#include "gpu3d.h"
 #include "scene.h"
 #include "text.h"
 #include "textanim.h"
@@ -507,6 +508,7 @@ JNIEXPORT jboolean JNICALL JNI_FN(nativeSetAudioPcm)(JNIEnv* env, jclass, jbyteA
     auto data = std::make_shared<std::vector<float>>((size_t)len);
     env->GetFloatArrayRegion(mono, 0, len, data->data());
     am::audiospectrum::SetPcm(key, sampleRate, std::move(data));
+    am::gpu3d::InvalidateCache();
     return true;
 }
 

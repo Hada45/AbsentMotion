@@ -1,11 +1,15 @@
 package app.absentmotion
 
+import app.absentmotion.editor.place
+import app.absentmotion.editor.rebased
+import app.absentmotion.model.PropRef
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.applyCameraOrbit
 import app.absentmotion.model.cameraOrbit
 import app.absentmotion.model.localMoveStep
 import app.absentmotion.model.orbitEffectiveCamera
+import app.absentmotion.model.withCameraLookAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -153,5 +157,102 @@ class CameraOrbitTest {
         assertEquals(360f, camAfter.location[1], 0.05f)
         assertEquals(100f, camAfter.location[2], 0.05f)
         assertEquals(90f, camAfter.tilt[1], 0.05f)
+    }
+
+    @Test
+    fun reparentingShapeToOrbitCameraKeepsWorldPosition() {
+        val target = XmlNode(
+            "shape",
+            linkedMapOf("id" to "10", "label" to "Target", "startTime" to "0", "endTime" to "4000", "s" to ".rect"),
+            listOf(XmlNode("transform", children = listOf(XmlNode("location", linkedMapOf("value" to "960,540,0"))))),
+        )
+        val cam = XmlNode(
+            "camera",
+            linkedMapOf("id" to "11", "label" to "Kamera 1", "startTime" to "0", "endTime" to "4000"),
+            listOf(
+                XmlNode("transform", children = listOf(
+                    XmlNode("locationX", linkedMapOf("value" to "45")),
+                    XmlNode("locationY", linkedMapOf("value" to "-10")),
+                    XmlNode("locationZ", linkedMapOf("value" to "2977.5476")),
+                )),
+                XmlNode("fov", linkedMapOf("value" to "60")),
+            ),
+        )
+        val child = XmlNode(
+            "shape",
+            linkedMapOf("id" to "12", "label" to "Child", "startTime" to "0", "endTime" to "4000", "s" to ".roundrect"),
+            listOf(XmlNode("transform", children = listOf(XmlNode("location", linkedMapOf("value" to "960,540,-2176.86"))))),
+        )
+        val scene = Scene(XmlNode("scene", linkedMapOf("width" to "1920", "height" to "1080", "fps" to "60", "totalTime" to "4000"), listOf(target, cam, child)))
+            .applyCameraOrbit(11L, 0, true, 10L, true, true, true, false, false, false)
+            .update(11L) {
+                it.withLocationAxis(0, 45f).withLocationAxis(1, -10f).withLocationAxis(2, 2977.5476f)
+            }
+        val before = scene.place(scene.layer(12L)!!, 0)
+        val reparented = scene.rebased(scene.layer(12L)!!, 11L, 0)!!
+        val updated = scene.update(12L) { reparented }
+        val after = updated.place(updated.layer(12L)!!, 0)
+        assertEquals(before.x, after.x, 0.5f)
+        assertEquals(before.y, after.y, 0.5f)
+        assertEquals(before.z, after.z, 0.5f)
+        assertTrue("Child local Z should stay near camera offset, not -5154: ${reparented.location[2]}", reparented.location[2] > 0f)
+    }
+
+    @Test
+    fun reparentingShapeToLookAtCameraKeepsWorldPosition() {
+        val target = XmlNode(
+            "shape",
+            linkedMapOf("id" to "20", "label" to "Target", "startTime" to "0", "endTime" to "4000", "s" to ".rect"),
+            listOf(XmlNode("transform", children = listOf(XmlNode("location", linkedMapOf("value" to "960,540,0"))))),
+        )
+        val cam = XmlNode(
+            "camera",
+            linkedMapOf("id" to "21", "label" to "Kamera 1", "startTime" to "0", "endTime" to "4000"),
+            listOf(
+                XmlNode("transform", children = listOf(XmlNode("location", linkedMapOf("value" to "1960,540,-1000")))),
+                XmlNode("fov", linkedMapOf("value" to "60")),
+            ),
+        )
+        val child = XmlNode(
+            "shape",
+            linkedMapOf("id" to "22", "label" to "Child", "startTime" to "0", "endTime" to "4000", "s" to ".rect"),
+            listOf(XmlNode("transform", children = listOf(XmlNode("location", linkedMapOf("value" to "960,540,-200"))))),
+        )
+        val scene = Scene(XmlNode("scene", linkedMapOf("width" to "1920", "height" to "1080", "fps" to "60", "totalTime" to "4000"), listOf(target, cam, child)))
+            .withDepthOrder(true)
+            .update(21L) { it.withCameraLookAt(20L) }
+        val before = scene.place(scene.layer(22L)!!, 0)
+        val reparented = scene.rebased(scene.layer(22L)!!, 21L, 0)!!
+        val updated = scene.update(22L) { reparented }
+        val after = updated.place(updated.layer(22L)!!, 0)
+        assertEquals(before.x, after.x, 0.5f)
+        assertEquals(before.y, after.y, 0.5f)
+        assertEquals(before.z, after.z, 0.5f)
+    }
+
+    @Test
+    fun reparentingLayerWithSplitLocationKeepsWorldPosition() {
+        val parent = XmlNode(
+            "shape",
+            linkedMapOf("id" to "30", "label" to "Parent", "startTime" to "0", "endTime" to "4000", "s" to ".rect"),
+            listOf(XmlNode("transform", children = listOf(XmlNode("location", linkedMapOf("value" to "400,300,-200"))))),
+        )
+        val child = XmlNode(
+            "shape",
+            linkedMapOf("id" to "31", "label" to "Child", "startTime" to "0", "endTime" to "4000", "s" to ".rect"),
+            listOf(XmlNode("transform", children = listOf(
+                XmlNode("locationX", linkedMapOf("value" to "900")),
+                XmlNode("locationY", linkedMapOf("value" to "600")),
+                XmlNode("locationZ", linkedMapOf("value" to "-500")),
+            ))),
+        )
+        val scene = Scene(XmlNode("scene", linkedMapOf("width" to "1920", "height" to "1080", "fps" to "60", "totalTime" to "4000"), listOf(parent, child)))
+        val reparented = scene.rebased(scene.layer(31L)!!, 30L, 0)!!
+        val updated = scene.update(31L) { reparented }
+        val after = updated.place(updated.layer(31L)!!, 0)
+        assertEquals(900f, after.x, 0.5f)
+        assertEquals(600f, after.y, 0.5f)
+        assertEquals(-500f, after.z, 0.5f)
+        assertNull(reparented.element(PropRef.LocationX))
     }
 }

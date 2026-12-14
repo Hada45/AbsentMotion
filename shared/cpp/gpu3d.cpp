@@ -986,8 +986,11 @@ bool Render(SkCanvas* canvas, const Pass& pass) {
         glDisableVertexAttribArray(3);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (const void*)0);
         glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (const void*)(3 * sizeof(float)));
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(0.0f, -1.0f * (float)(idx + 1));
         glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STREAM_DRAW);
         glDrawArrays(GL_TRIANGLES, 0, 6);
+        glDisable(GL_POLYGON_OFFSET_FILL);
     };
 
     auto drawMesh = [&](size_t idx, int alphaMode) {

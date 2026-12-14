@@ -45,14 +45,19 @@ import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.tan
 import kotlin.math.sin
 import app.absentmotion.model.remapped
+import app.absentmotion.model.PropRef
 import app.absentmotion.model.cameraFov
+import app.absentmotion.model.cameraLookAt
+import app.absentmotion.model.cameraOrbit
 import app.absentmotion.model.cameraZoomOf
+import app.absentmotion.model.effectiveEuler
 import app.absentmotion.model.withCameraFrameScaled
 import app.absentmotion.model.effectProperty
 import app.absentmotion.model.effects
@@ -319,12 +324,71 @@ private fun euler(m: DoubleArray, near: Float): Pair<Float, FloatArray> {
 private fun Scene.parentOf(layer: Layer): Layer? =
     layer.node["parent"]?.toLongOrNull()?.takeIf { it != layer.id }?.let { id -> layers.firstOrNull { it.id == id } }
 
+private fun Scene.effectiveCameraPose(layer: Layer, timeMs: Int, depth: Int): Pose? {
+    if (layer.kind != "camera" || depth >= 16) return null
+    val own = ownPlace(layer, timeMs, fps)
+    val at = layer.at(timeMs, fps)
+    val tilt = at.tilt
+    val orb = layer.cameraOrbit()
+    if (orb != null) {
+        val target = layer(orb.targetId)?.takeIf { it.id != layer.id } ?: return null
+        val tp = place(target, timeMs, depth + 1)
+        val te = effectiveEuler(target, timeMs, depth + 1)
+        val loc = at.location
+        val rotZ = own.rot
+        val tx = if (orb.px) tp.x else orb.anchorPos[0]
+        val ty = if (orb.py) tp.y else orb.anchorPos[1]
+        val tz = if (orb.pz) tp.z else orb.anchorPos[2]
+        val drx = if (orb.rx) te[0] - orb.anchorRot[0] else 0f
+        val dry = if (orb.ry) te[1] - orb.anchorRot[1] else 0f
+        val drz = if (orb.rz) te[2] - orb.anchorRot[2] else 0f
+        val az = loc[0] + dry
+        val el = loc[1] + drx
+        val dist = max(1f, abs(loc[2]))
+        val azRad = Math.toRadians(az.toDouble())
+        val elRad = Math.toRadians(el.toDouble())
+        val ce = cos(elRad)
+        val effX = (tx + dist * ce * sin(azRad)).toFloat()
+        val effY = (ty - dist * sin(elRad)).toFloat()
+        val effZ = (tz - dist * ce * cos(azRad)).toFloat()
+        val effTx = el + tilt[0]
+        val effTy = az + tilt[1]
+        val effRz = rotZ + drz
+        return Pose(own.copy(x = effX, y = effY, z = effZ, rot = effRz), turnOf(effRz, floatArrayOf(effTx, effTy)))
+    }
+    val lookTargetId = layer.cameraLookAt() ?: return null
+    val target = layer(lookTargetId)?.takeIf { it.id != layer.id } ?: return Pose(own, turnOf(own.rot, tilt))
+    val parent = parentOf(layer)?.takeIf { depth < 16 }?.let { pose(it, timeMs, depth + 1) }
+    val pull = layer.pull(timeMs, fps)
+    val base = if (parent != null) lifted(own, parent, pull) else own
+    val tp = place(target, timeMs, depth + 1)
+    val vx = tp.x - base.x
+    val vy = tp.y - base.y
+    val vz = tp.z - base.z
+    val horiz = hypot(vx.toDouble(), vz.toDouble())
+    if (hypot(horiz, vy.toDouble()) > 1e-4) {
+        val lookTy = Math.toDegrees(atan2(-vx.toDouble(), vz.toDouble())).toFloat()
+        val lookTx = Math.toDegrees(atan2(vy.toDouble(), horiz)).toFloat()
+        val effTilt = floatArrayOf(lookTx + tilt[0], lookTy + tilt[1])
+        val baseTurn = turnOf(base.rot, effTilt)
+        return Pose(base, if (parent != null) mul(parent.pulled(pull), turnOf(own.rot, effTilt)) else baseTurn)
+    }
+    return Pose(base, if (parent != null) mul(parent.pulled(pull), turnOf(own.rot, tilt)) else turnOf(own.rot, tilt))
+}
+
 internal fun Scene.place(layer: Layer, timeMs: Int, depth: Int = 0): Place {
+    if (layer.kind == "camera" && layer.cameraOrbit() != null) {
+        return effectiveCameraPose(layer, timeMs, depth)?.place ?: ownPlace(layer, timeMs, fps)
+    }
     val parent = parentOf(layer)?.takeIf { depth < 16 } ?: return ownPlace(layer, timeMs, fps)
+    if (parent.kind == "camera" && (parent.cameraOrbit() != null || parent.cameraLookAt() != null)) {
+        return lifted(ownPlace(layer, timeMs, fps), pose(parent, timeMs, depth + 1), layer.pull(timeMs, fps))
+    }
     return compose(ownPlace(layer, timeMs, fps), place(parent, timeMs, depth + 1), layer.pull(timeMs, fps))
 }
 
 private fun Scene.pose(layer: Layer, timeMs: Int, depth: Int = 0): Pose {
+    effectiveCameraPose(layer, timeMs, depth)?.let { return it }
     val own = ownPlace(layer, timeMs, fps)
     val turn = turnOf(own.rot, layer.at(timeMs, fps).tilt)
     val parent = parentOf(layer)?.takeIf { depth < 16 }?.let { pose(it, timeMs, depth + 1) } ?: return Pose(own, turn)
@@ -356,14 +420,46 @@ private fun XmlNode.withMoved(name: String, element: XmlNode): XmlNode =
     withChild("transform", (child("transform") ?: XmlNode("transform")).withChild(name, element))
 
 private fun XmlNode.shifted(name: String, by: FloatArray): XmlNode {
+    if (name == "tilt" && PropRef.TiltAxes.any { child("transform")?.child(it.name) != null }) {
+        return PropRef.TiltAxes.foldIndexed(this) { i, acc, ref ->
+            val el = acc.child("transform")?.child(ref.name) ?: XmlNode(ref.name, linkedMapOf("value" to "0.000000"))
+            val d = by.getOrElse(i) { 0f }
+            if (d == 0f && acc.child("transform")?.child(ref.name) == null) acc else acc.withMoved(
+                ref.name,
+                if (el.isKeyframed) el.withKeyframes(el.keyframes.map { k ->
+                    val v = (floats(k.v, FloatArray(1)).getOrNull(0) ?: 0f) + d
+                    k.copy(v = formatFloats(floatArrayOf(v)))
+                }) else el.with("value", formatFloats(floatArrayOf((floats(el["value"], FloatArray(1)).getOrNull(0) ?: 0f) + d))),
+            )
+        }
+    }
     val element = child("transform")?.child(name) ?: XmlNode(name)
     fun moved(text: String?) = formatFloats(floats(text, FloatArray(by.size)).copyOf(by.size).also { v -> for (i in by.indices) v[i] += by[i] })
     return withMoved(name, if (element.isKeyframed) element.withKeyframes(element.keyframes.map { it.copy(v = moved(it.v)) }) else element.with("value", moved(element["value"])))
 }
 
-private fun Layer.converted(own: Place, convert: (Place) -> Place?): Layer? {
+private fun Layer.withCombinedLocation(): Layer {
+    if (!hasSplitLocation) return this
     val transform = node.child("transform")
-    var out = node
+    val axisNodes = PropRef.LocationAxes.mapNotNull { transform?.child(it.name) }
+    val times = axisNodes.flatMap { it.keyframes }.map { it.t }.sorted().distinct()
+    val merged = if (times.isEmpty()) {
+        XmlNode("location", linkedMapOf("value" to formatFloats(location)))
+    } else {
+        XmlNode("location").withKeyframes(times.map { kt ->
+            val sampled = copy(t = kt)
+            val ease = axisNodes.firstNotNullOfOrNull { n -> n.keyframes.firstOrNull { abs(it.t - kt) <= 1e-5f }?.e }
+            Keyframe(kt, formatFloats(sampled.location), ease)
+        })
+    }
+    val cleared = PropRef.LocationAxes.fold(this) { acc, r -> acc.removeTransform(r.name) }
+    return cleared.copy(node = cleared.node.withMoved("location", merged))
+}
+
+private fun Layer.converted(own: Place, convert: (Place) -> Place?): Layer? {
+    val prepared = withCombinedLocation()
+    val transform = prepared.node.child("transform")
+    var out = prepared.node
     for (name in MOVED) {
         val element = transform?.child(name) ?: XmlNode(name)
         val keys = element.keyframes

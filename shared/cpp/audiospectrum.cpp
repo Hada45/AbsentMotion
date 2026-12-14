@@ -322,6 +322,16 @@ bool Composite(const LayerEffect& e, float t) {
     return ReadFloat(e, "composite", t, 0.0f) >= 0.5f;
 }
 
+float Reach(const LayerEffect& e, float t) {
+    const float maxHeight = std::max(0.0f, ReadFloat(e, "height", t, 200.0f));
+    const float thickness = std::max(0.0f, ReadFloat(e, "thickness", t, 6.0f));
+    const float softness = std::clamp(ReadFloat(e, "softness", t, 20.0f), 0.0f, 100.0f);
+    const float sensitivity = std::clamp(ReadFloat(e, "sensitivity", t, 100.0f), 0.0f, 1000.0f);
+    const float blurSigma = softness > 1.0f ? std::clamp(thickness * (softness / 100.0f) * 0.35f, 0.25f, 48.0f) : 0.0f;
+    const float scale = std::clamp(sensitivity / 100.0f, 1.0f, 3.0f);
+    return maxHeight * scale + thickness + blurSigma * 3.0f + 8.0f;
+}
+
 void Draw(SkCanvas* canvas, const Scene* scene, const Layer& layer, const LayerEffect& e,
           double timeMs, float t, const SkMatrix& m, const SkRect& box, float alpha) {
     if (!canvas || !(alpha > 0.001f)) return;

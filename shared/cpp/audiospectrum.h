@@ -29,6 +29,7 @@ void ComputeBands(const std::vector<float>& mono, int sampleRate, double mediaTi
                   float smoothingPercent, float* outBands);
 
 bool Composite(const LayerEffect& e, float t);
+float Reach(const LayerEffect& e, float t);
 void Draw(SkCanvas* canvas, const Scene* scene, const Layer& layer, const LayerEffect& e,
           double timeMs, float t, const SkMatrix& m, const SkRect& box, float alpha);
 
