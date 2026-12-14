@@ -210,19 +210,19 @@ jobs:
           cat > release_notes.md <<EOF
           ## AbsentMotion ReImagined (${TAG})
 
-          Berbasis **AbsentMotion 5.6.3** dengan paket terpisah (\`app.absentmotion.reimagined\`) sehingga dapat dipasang berdampingan dengan AbsentMotion resmi tanpa bentrok.
+          Based on **AbsentMotion 5.6.3** with a separate package ID (\`app.absentmotion.reimagined\`) so it can be installed alongside the official AbsentMotion app without conflicts.
 
-          ### Pembaruan Utama
-          - **Perbaikan Stabilitas Memori GPU & Export (v5.6.3-reimagined.3):** Batas cache tekstur GPU Ganesh & \`gpu3d\` diperketat, readback/borrow tekstur OpenGL ES dioptimalkan, serta pembersihan memori berkala selama export/preview untuk mencegah crash OOM (\`scudo::reportMapError\`) saat export dan crash \`CodecLooper\` di OpenGL ES. Termasuk juga perbaikan parenting kamera Orbit/LookAt dan tampilan 3D Audio Spectrum.
-          - **Sinkronisasi Upstream AbsentMotion 5.6.3:** Termasuk 6 efek baru (*Volumetric Clouds*, *Sprite Corruption*, *Code Disintegration*, *Pixel Sort*, *Bitwise Corruption*, *Vaporize*), easing untuk vector path, perbaikan clipping & bone spring model 3D, serta perbaikan skala preview.
-          - **Hybrid 3D GPU Engine (Fase 1 & 2):** Renderer OpenGL ES 3.0 terintegrasi dengan Hardware 24-bit Z-Buffer, 4x MSAA, pencahayaan per-piksel untuk model 3D (\`.glb\`), komposisi layer planar 3D + partikel dengan oklusi kedalaman nyata, serta cache tekstur plane LRU.
-          - **Efek Particular & Audio Spectrum:** Porting mesin C++/Skia native beserta preset, thumbnail, bantuan, dan terjemahan 25 bahasa.
-          - **Kamera 3D & Tampilan Ruang 3D:** Dukungan 3D Space View (di luar kamera), orbit kamera 360°, acuan ruang Lokal/World, proyeksi kamera sejati untuk partikel, serta perbaikan skala & orientasi kamera.
-          - **Enable XYZ Rotation & Keyframe Per-Sumbu:** Opsi rotasi XYZ di Transform beserta keyframe terpisah untuk masing-masing sumbu posisi & rotasi X/Y/Z.
-          - **Curve Editor Timeline & Peningkatan Editor:** Integrasi editor kurva di timeline serta perbaikan UI/UX lainnya.
+          ### Highlights
+          - **GPU Memory & Export Stability Fixes (v5.6.3-reimagined.3):** Tightened Ganesh & \`gpu3d\` GPU texture cache limits, optimized OpenGL ES texture readback/borrowing, and added periodic memory cleanup during export/preview to prevent export OOM crashes (\`scudo::reportMapError\`) and OpenGL ES \`CodecLooper\` crashes. Also includes Orbit/LookAt camera parenting fixes and 3D Audio Spectrum rendering fixes.
+          - **Upstream AbsentMotion 5.6.3 Sync:** Includes 6 new effects (*Volumetric Clouds*, *Sprite Corruption*, *Code Disintegration*, *Pixel Sort*, *Bitwise Corruption*, *Vaporize*), vector path easing, 3D model clipping & bone spring fixes, and preview scaling fixes.
+          - **Hybrid 3D GPU Engine (Phase 1 & 2):** Integrated OpenGL ES 3.0 renderer with Hardware 24-bit Z-Buffer, 4x MSAA, per-pixel lighting for 3D models (\`.glb\`), real depth occlusion compositing for 3D planar layers and particles, and LRU plane texture caching.
+          - **Particular & Audio Spectrum Effects:** Native C++/Skia engine ports complete with presets, thumbnails, help documentation, and 25-language localization.
+          - **3D Camera & 3D Space View:** 3D Space View (outside camera), 360° camera orbit, Local/World space reference toggle, true 3D camera projection for particles, and camera scale/orientation fixes.
+          - **Enable XYZ Rotation & Per-Axis Keyframes:** XYZ rotation toggle in Transform with independent keyframes for each X/Y/Z position and rotation axis.
+          - **Timeline Curve Editor & Editor Improvements:** Integrated timeline curve editor and additional UI/UX refinements.
 
-          ### Pilihan File APK
-          | Varian | Arsitektur | Minimum Android | File |
+          ### APK Downloads
+          | Variant | Architecture | Minimum Android | File |
           | --- | --- | --- | --- |
           | **FOSS** | \`arm64-v8a\` | Android 13 (API 33)+ | \`${FOSS_NAME}\` |
           | **Compatible** | \`arm64-v8a\` | Android 8.0 (API 26)+ | \`${COMPAT64_NAME}\` |
